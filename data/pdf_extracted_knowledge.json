@@ -1,0 +1,376 @@
+{
+  "company_profile": {
+    "name": "慈溪市甬联电子有限公司",
+    "english_name": "Cixi Yonglian Electronic Co., Ltd.",
+    "founded": 2008,
+    "employees": 250,
+    "area_sqm": 20000,
+    "business_mode": ["OEM", "ODM"],
+    "main_products": ["局域网电缆 (CAT5e/CAT6/CAT6A/CAT7)", "工业线缆 (CANBUS/ProfiNet TypeA/ProfiNet TypeC)", "跳线 (Patch Cord)", "连接器"],
+    "certifications": ["UL", "ETL", "CPR", "RoHS", "REACH", "POE", "ISO9001", "ISO14001"],
+    "monthly_capacity": {
+      "lan_cable_boxes": 40000,
+      "patch_cords_pcs": 1200000
+    },
+    "factories": [
+      {"factory_id": "CIXI-HQ", "name": "慈溪总部工厂", "location": "浙江慈溪观海卫镇东工业区"},
+      {"factory_id": "IDN-JKT", "name": "印尼雅加达工厂", "location": "印尼雅加达 (6000平方米，2026年投产)"}
+    ],
+    "major_customers": [
+      {"customer_id": "CUST-SAMZHE", "name": "深圳山泽基业科技有限公司", "short_name": "山泽 (SAMZHE)"},
+      {"customer_id": "CUST-SANTUO", "name": "三拓科技", "short_name": "三拓"},
+      {"customer_id": "CUST-HIK", "name": "杭州海康威视数字技术股份有限公司", "short_name": "HIKVISION"},
+      {"customer_id": "CUST-ROSEN", "name": "罗森伯格技术有限公司", "short_name": "Rosenberger"},
+      {"customer_id": "CUST-BELDEN", "name": "百通赫思曼", "short_name": "BELDEN"},
+      {"customer_id": "CUST-ZTT", "name": "中天科技集团", "short_name": "ZTT 中天科技"},
+      {"customer_id": "CUST-HTGD", "name": "亨通集团", "short_name": "亨通集团"}
+    ],
+    "equipment_lines": [
+      {"line_id": "LINE-ROSENDAHL-01", "name": "进口罗森泰串联机生产线", "count": 1, "speed_m_per_min": 1800, "process": "芯线绝缘串联共挤 (同心度>98%, 发泡度70%)"},
+      {"line_id": "LINE-JINGDONG-01", "name": "国产京东串联机生产线", "count": 2, "speed_m_per_min": 800, "process": "常规芯线挤出"},
+      {"line_id": "LINE-GAODENG-01", "name": "高登成缆绞线机线", "count": 12, "speed_m_per_min": 600, "process": "成缆绞合 (航空铝圆盘绞弓，双倍线速)"},
+      {"line_id": "LINE-PAIRTWIST-01", "name": "高速对绞机组", "count": 48, "speed_m_per_min": 1000, "process": "线对绞合"},
+      {"line_id": "LINE-BRAID-01", "name": "屏蔽编织机组", "count": 24, "speed_m_per_min": 300, "process": "S-FTP屏蔽网编织"},
+      {"line_id": "LINE-JACKET-01", "name": "护套外被挤出线", "count": 7, "speed_m_per_min": 500, "process": "外被护套挤出与喷码"},
+      {"line_id": "LINE-PACK-01", "name": "成品包装与贴标线", "count": 4, "speed_m_per_min": 200, "process": "成卷贴标、放合格证、装纸箱"}
+    ]
+  },
+  "management_standard_YL_SL3_001": {
+    "doc_code": "YL-SL3-001",
+    "version": "D/0",
+    "effective_date": "2022-07-27",
+    "form_code": "YL-RD4-001",
+    "author": "任巧利",
+    "approver": "副总经理",
+    "revision_history": [
+      {"version": "A/0", "date": "2019-03-10", "summary": "新版本发行"},
+      {"version": "B/0", "date": "2019-06-06", "summary": "变更中如有涉及到增加变更物料时需要通过财务评审"},
+      {"version": "C/0", "date": "2019-12-13", "summary": "不能满足过程生产的要求，向客户(有要求时)提供变更申请"},
+      {"version": "D/0", "date": "2022-07-27", "summary": "版本更改"}
+    ],
+    "definitions": {
+      "ECR": "Engineering Change Requirement (工程变更需求)：任何工程变更正式发行之前，均需使用本表单作申请动作。",
+      "ECN": "Engineering Change Notice (工程变更通知)：用以正式通知各相关部门有关工程变更之内容，并同时完成正式文件之修正，为修改生产通知单的有效表单。"
+    },
+    "change_triggers": [
+      {"code": "CUSTOMER_REQ", "label": "客户的要求变更的", "initiator": "业务部"},
+      {"code": "TRIAL_ISSUE", "label": "在试产过程中，公司内材料、工艺不能满足过程和客户品质要求", "initiator": "相关需求单位(工程/生产/品质)"},
+      {"code": "MASS_PROD_ISSUE", "label": "在正式量产过程中产生品质异常，不能满足过程生产的要求，向客户(有要求时)提供变更申请", "initiator": "相关需求单位"},
+      {"code": "REGULATION_REQ", "label": "安规和法律法规的要求变更的", "initiator": "品质部/工程部"}
+    ],
+    "department_responsibilities": {
+      "业务部": {
+        "role": "提出客户变更需求并会签；查询成品库存；提出库存处置方式、导入方式、价格处理及费用承担情况；发放ECN或确认商务沟通。",
+        "inventory_scope": "成品库存（在途量、在制量、库存量）",
+        "feasibility_scope": "处置方式及库存处理意见、导入策略、报价与工程变更费用承担"
+      },
+      "工程部": {
+        "role": "负责验证主导及ERP系统资料和工程文件（包装规范、品号信息、BOM）之修正。",
+        "inventory_scope": null,
+        "feasibility_scope": "变更的技术可行性评估，并修改相应的规格书及相应规范"
+      },
+      "计划部": {
+        "role": "负责回收旧的生产工单，以及在制物料、半成品与车间原料的查询；人员与设备能力(制程能力)评估。",
+        "inventory_scope": "半成品&车间原料（在制量、库存量）",
+        "feasibility_scope": "制程能力可满足评估（人员与设备能力）"
+      },
+      "物料部_仓库": {
+        "role": "负责变更前后库存之管制。",
+        "inventory_scope": "材料(仓库)库存量",
+        "feasibility_scope": "库存物料隔离与切换执行"
+      },
+      "采购部": {
+        "role": "负责变更材料之单价提出、未到公司的在途物料及公司原材料之控制处理。",
+        "inventory_scope": "材料(采购)在途量、已下单在制量",
+        "feasibility_scope": "材料的可行性评估（现有材料可满足/材料重新报价/原价/现价）；如未涉及采购可不用"
+      },
+      "生产部": {
+        "role": "负责工/模/治具状况，重工进度之安排及相关变更之执行。",
+        "inventory_scope": null,
+        "feasibility_scope": "工模治具的状态评估（设备工模可满足 / 购置或维修后可满足 / 新增工模设备）"
+      },
+      "品质部": {
+        "role": "进行工程变更之有效性验证、执行及品质文件记录；根据《工程变更通知单》(ECN)的内容进行追踪变更的执行状况，并结案。",
+        "inventory_scope": null,
+        "feasibility_scope": "测试、环保、品质保证评估（品质要求可满足 / 检测设备可满足 / 新增量测设备）以及最终追踪结案"
+      },
+      "财务部": {
+        "role": "材料变更或涉及增加变更物料时，需要进行成本核算评审。",
+        "inventory_scope": null,
+        "feasibility_scope": "成本可满足核算（根据B/0修订规则，涉及增加或变更物料/价格时必审）"
+      },
+      "副总经理": {
+        "role": "最终核准批准《工程变更申请书》(ECR)。",
+        "inventory_scope": null,
+        "feasibility_scope": "批示：同意变更 / 不同意判退 / 与客户沟通后再通知变更；按客户要求变更 / 工程变更费用由公司承担"
+      }
+    }
+  },
+  "extracted_real_samples": [
+    {
+      "sample_id": "REAL-ECN-20261027-01",
+      "source_pdf": "工程变更申请(ECR)通知(ECN)-增加合格证变更.pdf",
+      "form_code": "YL-RD4-001",
+      "form_no_on_paper": "",
+      "form_version": "A",
+      "apply_date": "2026-10-27",
+      "change_scenario": "IN_PRODUCTION",
+      "change_types": ["标贴", "包装", "物料"],
+      "header_raw": {
+        "customer_on_paper": "",
+        "product_code_on_paper": "",
+        "customer_part_no_on_paper": "",
+        "apply_date": "2026.10.27"
+      },
+      "ai_inferred_header": {
+        "customer_name": "三拓科技 (三拓)",
+        "product_code": "KT0469",
+        "customer_part_no": "KT0469-ST",
+        "missing_fields_detected": ["表单编号", "客户", "产品品号", "客户料号"],
+        "inference_explanation": "纸质单表头客户、产品品号、客户料号均漏填；系统从变更前/后状况文本『KT0469 三拓 圆型标签客供，无合格证』中自动提取产品品号 KT0469 及客户『三拓』。"
+      },
+      "change_description": {
+        "reason": "客户要求",
+        "before_change": "KT0469 三拓 圆型标签客供，无合格证",
+        "after_change": "3304843 三拓 圆形标签 有中心孔, 360*360mm 标签表面含覆膜(外购)，单价=1.25元/张；3304911 三拓 合格证 90*54mm (外购)，单价=0.07元/张",
+        "handwritten_annotations": [
+          "3304843指向批注：单价=1.25元/张",
+          "3304911指向批注：单价=0.07元/张"
+        ],
+        "approver_header": null,
+        "reviewer_header": null,
+        "operator_header": null
+      },
+      "inventory_query": {
+        "finished_goods_sales": {
+          "in_transit_qty": 0,
+          "wip_qty_detail": "黄260，黑40",
+          "wip_qty_total": 300,
+          "stock_qty": 0,
+          "pic_name": "洪佳萍"
+        },
+        "semi_finished_pmc": {
+          "wip_qty": null,
+          "stock_qty": null,
+          "pic_name": "何巧玲"
+        },
+        "material_warehouse": {
+          "material_name": null,
+          "stock_qty": null,
+          "pic_name": null
+        },
+        "material_purchasing": {
+          "material_name": "3304843圆形标签 / 3304911合格证 (新增外购)",
+          "in_transit_qty": null,
+          "ordered_wip_qty": null,
+          "pic_name": null
+        }
+      },
+      "feasibility_reviews": {
+        "engineering": {
+          "approved": true,
+          "reason": null,
+          "reviewer": "陈学文"
+        },
+        "sales_disposition": {
+          "approved": true,
+          "inventory_disposition_method": null,
+          "import_mode": null,
+          "order_no": null,
+          "natural_import_date": null,
+          "price_handling": "维持原价",
+          "cost_bearer": "客户不承担",
+          "reviewer": "洪佳萍",
+          "ai_warning": "业务部在制量存在『黄260、黑40』共300件，但纸质单未勾选库存消化方式与导入方式，需人工补全复核！"
+        },
+        "pmc": {
+          "approved": true,
+          "capability_satisfied": true,
+          "reviewer": "何巧玲"
+        },
+        "production": {
+          "approved": true,
+          "tooling_status": "设备工模可满足",
+          "reviewer": "胡高见"
+        },
+        "purchasing": {
+          "approved": true,
+          "material_status": "现有材料可满足(外购新增)",
+          "material_name": "3304843标签 / 3304911合格证",
+          "original_price": 0.0,
+          "current_price": 1.32,
+          "price_note": "圆形标签1.25元/张 + 合格证0.07元/张，单套新增包材成本1.32元",
+          "reviewer": "任巧利"
+        },
+        "quality": {
+          "approved": true,
+          "quality_satisfied": true,
+          "test_equipment_satisfied": false,
+          "new_equipment_needed": false,
+          "reviewer": "王工"
+        },
+        "finance": {
+          "approved": true,
+          "cost_satisfied": true,
+          "note": "符合YL-SL3-001 B/0规则：涉及增加变更物料(标签由客供改为外购+新增外购合格证)，触发财务部强制评审并已签核。",
+          "reviewer": "孙光阳"
+        }
+      },
+      "final_approval": {
+        "decision": "同意变更",
+        "execution_mode": "按客户要求变更",
+        "cost_borne_by_company": false,
+        "approver": "副总经理"
+      },
+      "ecn_release": {
+        "documents_to_change": ["包装规范", "BOM"],
+        "execution_rules": [],
+        "dev_dept_approver": "陈学文",
+        "dev_dept_reviewer": null,
+        "dev_dept_operator": "金海娣",
+        "department_signoffs": {
+          "业务": {"signed": false, "signer": null, "signed_at": null},
+          "采购": {"signed": false, "signer": null, "signed_at": null},
+          "计划": {"signed": false, "signer": null, "signed_at": null},
+          "生产": {"signed": false, "signer": null, "signed_at": null},
+          "仓库": {"signed": false, "signer": null, "signed_at": null},
+          "品管": {"signed": false, "signer": null, "signed_at": null},
+          "财务": {"signed": false, "signer": null, "signed_at": null}
+        }
+      }
+    },
+    {
+      "sample_id": "REAL-ECN-20261007-02",
+      "source_pdf": "工程变更申请(ECR)通知(ECN)-纸箱变更.pdf",
+      "form_code": "YL-RD4-001",
+      "form_no_on_paper": "",
+      "form_version": "A",
+      "apply_date": "2026-10-07",
+      "change_scenario": "IN_PRODUCTION",
+      "change_types": ["包装", "物料", "规格"],
+      "header_raw": {
+        "customer_on_paper": "",
+        "product_code_on_paper": "",
+        "customer_part_no_on_paper": "",
+        "apply_date": "2026.10.07"
+      },
+      "ai_inferred_header": {
+        "customer_name": "深圳山泽基业科技有限公司 (SAMZHE 山泽)",
+        "product_code": "YL-CAT6-SZ380",
+        "customer_part_no": "SAMZHE-BOX-380",
+        "missing_fields_detected": ["表单编号", "客户", "产品品号", "客户料号"],
+        "inference_explanation": "纸质单表头漏填客户与料号；系统从附件第2~5页纸箱刀模图中提取客户『SAMZHE 山泽 (深圳山泽基业科技有限公司)』、供应商『三松包装』及尺寸『380X380X280MM』。"
+      },
+      "change_description": {
+        "reason": "客户要求",
+        "before_change": "印刷变更，材料硬度变更，尺寸不变 380X380X280MM",
+        "after_change": "附件为准（1.材质: 5层5757S五坑纸, 200g优质牛卡+140g+90g+140g+160g优质牛卡；2.印刷颜色: 单黑；3.制造尺寸: 370X370X270mm，外尺寸: 380X380X280mm；4.耐破强度: 12.7kgf/cm²；5.边压≥6000N/m；6.成品含水率12%±3%；7.符合欧盟94/62/EC、美国TPCH、欧盟REACH；8.矿物油MOSH<0.1%, MOAH<0.1%）",
+        "attachments": [
+          {"page": 2, "title": "旧版/新版380X380X280MM纸箱展开对比图"},
+          {"page": 3, "title": "SAMZHE山泽唛头及环保标识详图 (深圳山泽基业科技有限公司)"},
+          {"page": 4, "title": "纸箱材质与欧盟REACH/MOSH/MOAH环保技术规范说明 (13条备注)"},
+          {"page": 5, "title": "纸箱刀模尺寸图 (380x380x280mm 20261008 xc 三松包装)"}
+        ]
+      },
+      "inventory_query": {
+        "finished_goods_sales": {
+          "in_transit_qty": 0,
+          "wip_qty_detail": "0",
+          "wip_qty_total": 0,
+          "stock_qty": 95,
+          "stock_note": "库存量: 95，但未清点20",
+          "pic_name": "洪佳萍"
+        },
+        "semi_finished_pmc": {
+          "wip_qty": 0,
+          "stock_qty": 0,
+          "pic_name": "何巧玲"
+        },
+        "material_warehouse": {
+          "material_name": "旧版380x380x280纸箱",
+          "stock_qty": 0,
+          "pic_name": null
+        },
+        "material_purchasing": {
+          "material_name": "380x380x280纸箱 (供应商: 三松包装)",
+          "in_transit_qty": 0,
+          "ordered_wip_qty": 1200,
+          "ordered_note": "已下单在制: 1200只",
+          "pic_name": "任巧利"
+        }
+      },
+      "feasibility_reviews": {
+        "engineering": {
+          "approved": true,
+          "reason": null,
+          "reviewer": "陈学文"
+        },
+        "sales_disposition": {
+          "approved": true,
+          "inventory_disposition_method": null,
+          "import_mode": null,
+          "price_handling": "维持原价",
+          "cost_bearer": "客户不承担",
+          "reviewer": "洪佳萍",
+          "ai_warning": "检测到成品库存95件(另未清点20件)及采购已下单在制纸箱1200只，但业务部未勾选库存消化方式(改作它用/闲置/报废/返工)！且纸箱采购价上涨0.67元/只，客户不承担且维持原价将导致毛利下降。"
+        },
+        "pmc": {
+          "approved": true,
+          "capability_satisfied": true,
+          "reviewer": "何巧玲"
+        },
+        "production": {
+          "approved": true,
+          "tooling_status": "设备工模可满足",
+          "reviewer": "胡高见"
+        },
+        "purchasing": {
+          "approved": true,
+          "material_status": "材料重新报价",
+          "material_name": "5层5757S高硬度环保纸箱 (380x380x280)",
+          "original_price": 4.93,
+          "current_price": 5.60,
+          "price_unit": "元/只",
+          "price_diff_pct": 13.59,
+          "reviewer": "任巧利"
+        },
+        "quality": {
+          "approved": true,
+          "quality_satisfied": true,
+          "test_equipment_satisfied": false,
+          "new_equipment_needed": false,
+          "note": "需按附件第4页核验边压≥6000N/m、耐破12.7kgf/cm²及REACH矿物油指标(公司现有破裂强度试验机可测耐破)",
+          "reviewer": "王工"
+        },
+        "finance": {
+          "approved": null,
+          "cost_satisfied": null,
+          "reviewer": null,
+          "ai_warning": "合规风险提示：采购单价由4.93元涨至5.60元(+0.67元/只)，且在制1200只若报废将产生5916元损失，纸质单上财务部未签核，系统建议强制追加财务部成本评审节点！"
+        }
+      },
+      "final_approval": {
+        "decision": "同意变更",
+        "execution_mode": "按客户要求变更",
+        "cost_borne_by_company": false,
+        "approver": "副总经理"
+      },
+      "ecn_release": {
+        "documents_to_change": ["包装规范", "品号信息"],
+        "execution_rules": [],
+        "dev_dept_approver": "陈学文",
+        "dev_dept_reviewer": null,
+        "dev_dept_operator": "苏玲玲",
+        "department_signoffs": {
+          "业务": {"signed": false, "signer": null, "signed_at": null},
+          "采购": {"signed": false, "signer": null, "signed_at": null},
+          "计划": {"signed": false, "signer": null, "signed_at": null},
+          "生产": {"signed": false, "signer": null, "signed_at": null},
+          "仓库": {"signed": false, "signer": null, "signed_at": null},
+          "品管": {"signed": false, "signer": null, "signed_at": null},
+          "财务": {"signed": false, "signer": null, "signed_at": null}
+        }
+      }
+    }
+  ]
+}
