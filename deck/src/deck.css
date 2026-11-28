@@ -1,0 +1,95 @@
+/* PCIC 路演页面：1920×1080 设计稿，导出时 2× 缩放为 3840×2160。
+   字号换算：1pt = 2px（13.333in 宽画布）。标题 40pt=80px，小标题 18pt=36px，正文 12pt=24px，批注 11pt=22px。 */
+:root {
+  --bg: #FAF7F0;      /* 极浅米色 */
+  --card: #EBF2FE;    /* 方形卡片 */
+  --title: #007AD2;   /* 标题 */
+  --ink: #000000;     /* 正文 */
+  --muted: #5A5F66;   /* 来源、注释 */
+  --line: #CBD3DD;    /* 细分隔线 */
+  --key: #B34D00;     /* 橙：关键动作 */
+  --chg: #2C76F9;     /* 亮蓝：变更字段 */
+  --risk: #034475;    /* 深蓝：风险、待决 */
+  --paper: #FFFFFF;
+  --sans: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --mono: "Consolas", "SF Mono", "Menlo", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #9aa0a6; }
+body { font-family: var(--sans); color: var(--ink); font-size: 24px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; }
+.slide { width: 1920px; height: 1080px; position: relative; background: var(--bg); overflow: hidden;
+  margin: 0 auto 40px; }
+body.single { background: var(--bg); }
+body.single .slide { display: none; margin: 0; }
+body.single .slide.on { display: block; }
+
+/* 固定导航、标题、页脚 */
+.nav { position: absolute; left: 96px; right: 96px; top: 36px; height: 48px; display: flex;
+  align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line);
+  font-size: 22px; color: var(--muted); }
+.nav .brand { font-family: var(--mono); letter-spacing: .5px; }
+.nav ol { display: flex; gap: 40px; list-style: none; height: 100%; }
+.nav li { display: flex; align-items: center; position: relative; }
+.nav li b { font-family: var(--mono); font-weight: 400; margin-right: 8px; }
+.nav li.on { color: var(--title); font-weight: 700; }
+.nav li.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 4px;
+  background: var(--title); }
+.t { position: absolute; left: 96px; right: 96px; top: 108px; font-size: 80px; line-height: 1.15;
+  font-weight: 700; color: var(--title); letter-spacing: -2px; white-space: nowrap; }
+.lead { position: absolute; left: 96px; right: 96px; top: 216px; font-size: 24px; }
+.body { position: absolute; left: 96px; right: 96px; top: 284px; bottom: 104px; }
+.foot { position: absolute; left: 96px; right: 96px; bottom: 30px; display: flex;
+  justify-content: space-between; align-items: baseline; gap: 40px; border-top: 1px solid var(--line);
+  padding-top: 12px; font-size: 22px; color: var(--muted); }
+.foot .pg { font-family: var(--mono); white-space: nowrap; }
+
+/* 通用元素 */
+.h2 { font-size: 36px; font-weight: 700; line-height: 1.25; }
+.h3 { font-size: 24px; font-weight: 700; }
+.card { background: var(--card); padding: 32px; }
+.paper { background: var(--paper); border: 1px solid var(--line); }
+.muted { color: var(--muted); }
+.small { font-size: 22px; }
+.mono { font-family: var(--mono); }
+.key { color: var(--key); font-weight: 700; }
+.chg { color: var(--chg); font-weight: 700; }
+.risk { color: var(--risk); font-weight: 700; }
+.tag { display: inline-block; font-size: 22px; line-height: 1.35; padding: 2px 12px; border: 2px solid currentColor;
+  font-weight: 700; white-space: nowrap; }
+.tag.risk { background: var(--risk); border-color: var(--risk); color: #fff; }
+.tag.key { color: var(--key); }
+.tag.mute { color: var(--muted); font-weight: 400; }
+.tag.blue { color: var(--title); }
+.num { font-family: var(--mono); color: var(--muted); font-size: 22px; }
+.big { font-weight: 700; line-height: .95; color: var(--title); letter-spacing: -4px; }
+.rule { height: 2px; background: var(--ink); }
+.hr { height: 1px; background: var(--line); }
+.row { display: flex; }
+.col { display: flex; flex-direction: column; }
+.grow { flex: 1; }
+.ar { display: inline-block; width: 44px; height: 3px; background: var(--muted); position: relative;
+  vertical-align: middle; flex: none; }
+.ar::after { content: ""; position: absolute; right: -2px; top: -7px; border-left: 14px solid var(--muted);
+  border-top: 8.5px solid transparent; border-bottom: 8.5px solid transparent; }
+.ard { width: 3px; height: 36px; background: var(--muted); position: relative; margin: 0 auto; }
+.ard::after { content: ""; position: absolute; bottom: -2px; left: -7px; border-top: 14px solid var(--muted);
+  border-left: 8.5px solid transparent; border-right: 8.5px solid transparent; }
+img.doc { display: block; width: 100%; border: 1px solid var(--line); background: #fff; }
+.cap { font-size: 22px; color: var(--muted); margin-top: 8px; }
+
+/* 表格 */
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { font-size: 22px; color: var(--muted); font-weight: 400; text-align: left; padding: 8px 16px 10px;
+  border-bottom: 2px solid var(--ink); white-space: nowrap; }
+.tbl td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl td:first-child, .tbl th:first-child { padding-left: 0; }
+
+/* 代码 */
+pre.code { font-family: var(--mono); font-size: 22px; line-height: 1.36; background: var(--paper);
+  border: 1px solid var(--line); border-left: 4px solid var(--title); padding: 14px 20px; white-space: pre;
+  overflow: hidden; color: #1d1f22; }
+pre.code .c { color: var(--muted); }
+pre.code .k { font-weight: 700; }
+pre.code .s { color: var(--risk); }
+pre.code .hl { background: #FFE9D6; }

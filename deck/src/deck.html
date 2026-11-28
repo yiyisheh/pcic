@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工程变更管理试点汇报</title>
+<link rel="stylesheet" href="deck.css">
+<style>
+/* —— 各页局部布局 —— */
+/* 01 封面 */
+#s01 .cover-l { position: absolute; left: 96px; top: 150px; width: 1000px; }
+#s01 .eyebrow { font-family: var(--mono); font-size: 22px; color: var(--muted); letter-spacing: .5px; }
+#s01 h1 { font-size: 80px; line-height: 1.2; color: var(--title); font-weight: 700; margin-top: 36px; letter-spacing: -1px; }
+#s01 .sub { font-size: 36px; font-weight: 700; margin-top: 40px; }
+#s01 .say { margin-top: 28px; width: 960px; }
+#s01 .ask { margin-top: 64px; display: flex; gap: 20px; align-items: center; border: 2px solid var(--risk); padding: 18px 24px; width: 900px; }
+#s01 .meta { position: absolute; left: 96px; bottom: 64px; font-size: 22px; color: var(--muted); }
+#s01 .chain { position: absolute; right: 96px; top: 150px; width: 600px; }
+#s01 .chain .node { background: var(--card); padding: 26px 32px; }
+#s01 .chain .node .lab { font-size: 22px; color: var(--muted); }
+#s01 .chain .node .id { font-family: var(--mono); font-size: 40px; font-weight: 700; margin: 4px 0 6px; }
+#s01 .chain .node.last { border-left: 8px solid var(--key); }
+#s01 .chain .ard { height: 40px; }
+#s01 .chain .note { font-size: 22px; color: var(--muted); margin-top: 14px; }
+
+/* 02 三卡 */
+#s02 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; height: 470px; }
+#s02 .card { display: flex; flex-direction: column; }
+#s02 .card .q { font-size: 24px; margin-top: 10px; min-height: 72px; }
+#s02 .card .do { margin-top: 18px; padding-top: 18px; border-top: 1px solid #c3d3ea; flex: 1; }
+#s02 .card .ev { font-size: 22px; color: var(--muted); }
+#s02 .decide { margin-top: 32px; display: flex; align-items: center; gap: 24px; border: 2px solid var(--risk); padding: 18px 24px; }
+
+/* 03 */
+#s03 .ev img { width: 1100px; }
+#s03 .ev { display: flex; gap: 40px; align-items: flex-start; }
+#s03 .ev .why { flex: 1; padding-top: 6px; }
+#s03 table.tbl { margin-top: 26px; }
+#s03 .tbl td { padding-top: 20px; padding-bottom: 20px; }
+#s03 .take { margin-top: 30px; border-left: 8px solid var(--key); background: var(--paper); padding: 16px 24px; font-size: 24px; }
+
+/* 04 看板 */
+#s04 .grid { display: grid; grid-template-columns: 210px repeat(6, 1fr) 520px; column-gap: 0; }
+#s04 .step { display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 12px 0; font-size: 24px; font-weight: 700; background: var(--card); margin: 0 4px; position: relative; }
+#s04 .step small { display: block; white-space: nowrap; font-size: 22px; font-weight: 400; color: var(--muted); }
+#s04 .hdr { font-size: 22px; color: var(--muted); align-self: end; padding-bottom: 8px; }
+#s04 .need { font-size: 36px; font-weight: 700; padding: 26px 0; border-top: 1px solid var(--line); line-height: 1.1; }
+#s04 .lane { border-top: 1px solid var(--line); position: relative; }
+#s04 .span { position: absolute; top: 30px; height: 52px; background: var(--title); color: #fff; font-size: 22px;
+  font-weight: 700; display: flex; align-items: center; padding: 0 14px; white-space: nowrap; }
+#s04 .evi { border-top: 1px solid var(--line); padding: 22px 0 22px 28px; font-size: 22px; }
+#s04 .evi b { font-size: 24px; display: block; }
+
+/* 05 时钟 */
+#s05 .band { position: relative; height: 66px; margin-top: 64px; display: flex; gap: 2px; }
+#s05 .seg { height: 100%; display: flex; align-items: center; padding-left: 16px; font-weight: 700; color: #fff; font-size: 24px; }
+#s05 .seg.a { width: 31%; background: var(--title); }
+#s05 .seg.b { width: 33%; color: var(--title); background: repeating-linear-gradient(135deg, #d6e4f7 0 10px, #eef4fc 10px 20px); border: 2px solid var(--title); }
+#s05 .seg.c1 { width: 18%; background: var(--title); }
+#s05 .seg.c2 { flex: 1; background: var(--risk); }
+#s05 .ev { position: absolute; top: -56px; font-size: 22px; font-weight: 700; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+#s05 .ev::after { content: ""; position: absolute; left: 50%; top: 34px; width: 2px; height: 92px; background: var(--ink); }
+#s05 .cols { display: grid; grid-template-columns: 31% 33% 1fr; gap: 0; margin-top: 30px; }
+#s05 .cols > div { padding: 0 28px 0 0; }
+#s05 .cols .code { font-family: var(--mono); font-size: 22px; color: var(--muted); }
+#s05 .cols .who { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 22px; }
+#s05 .ev.first::after { left: 0; }
+#s05 .bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 32px; align-items: stretch; }
+
+/* 06 泳道 */
+#s06 .lanes { display: grid; grid-template-columns: 150px repeat(4, 1fr); grid-template-rows: repeat(4, 112px); }
+#s06 .ln { font-size: 24px; font-weight: 700; display: flex; align-items: center; border-top: 1px solid var(--line); }
+#s06 .cell { border-top: 1px solid var(--line); border-left: 1px dashed var(--line); position: relative; padding: 10px 14px; display: flex; align-items: center; }
+#s06 .box { background: var(--card); padding: 10px 16px; width: 100%; font-size: 22px; line-height: 1.4; }
+#s06 .box b { font-size: 24px; display: block; }
+#s06 .box.kb { background: #fff; border: 3px solid var(--key); }
+#s06 .box.rk { background: #fff; border: 2px solid var(--risk); }
+#s06 .wo { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 18px; margin-top: 26px; }
+#s06 .wo .card { padding: 18px 22px; height: 100%; }
+
+/* 07 追溯 */
+#s07 .wrap { display: grid; grid-template-columns: 560px 1fr; gap: 56px; }
+#s07 .path { font-size: 22px; color: var(--muted); }
+#s07 .ver { border-left: 3px solid var(--title); margin-left: 12px; padding-left: 28px; position: relative; margin-top: 18px; }
+#s07 .ver .v { position: relative; padding-bottom: 26px; }
+#s07 .ver .v::before { content: ""; position: absolute; left: -41px; top: 8px; width: 20px; height: 20px; background: var(--bg); border: 3px solid var(--title); }
+#s07 .ver .v.now::before { background: var(--title); }
+#s07 .ver .vn { font-family: var(--mono); font-size: 36px; font-weight: 700; }
+
+/* 08 AI */
+#s08 .wrap { display: grid; grid-template-columns: 820px 1fr; gap: 48px; }
+#s08 .sug .row3 { display: grid; grid-template-columns: 150px 1fr; padding: 14px 0; border-top: 1px solid #c3d3ea; }
+#s08 .sug .row3 .h3 { font-size: 24px; }
+#s08 .perm td, #s08 .perm th { padding-top: 10px; padding-bottom: 10px; }
+#s08 .deny { color: var(--risk); font-weight: 700; }
+#s08 .log { margin-top: 22px; font-family: var(--mono); font-size: 22px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--risk); padding: 12px 18px; white-space: nowrap; }
+
+/* 09 结案 */
+#s09 .wrap { display: grid; grid-template-columns: 1000px 1fr; gap: 56px; }
+#s09 .states { display: flex; align-items: center; gap: 12px; }
+#s09 .st { flex: 1; border: 2px solid var(--risk); padding: 10px 12px; text-align: center; }
+#s09 .st b { display: block; font-size: 24px; }
+#s09 .st span { font-family: var(--mono); font-size: 22px; color: var(--muted); }
+#s09 .st em { display: block; font-style: normal; font-size: 22px; font-weight: 700; color: var(--risk); }
+#s09 .st.ok { border-color: var(--key); }
+#s09 .st.ok em { color: var(--key); }
+#s09 .bar { display: flex; height: 72px; gap: 2px; margin-top: 16px; }
+#s09 .bar div { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 24px; }
+#s09 .gate { padding: 16px 0; border-top: 1px solid #c3d3ea; display: grid; grid-template-columns: 44px 1fr; }
+#s09 .gate .n { font-family: var(--mono); font-weight: 700; }
+
+/* 10 实施 */
+#s10 .ph { display: grid; grid-template-columns: 1fr 60px 1fr 60px 1fr; }
+#s10 .ph .card { padding: 26px 28px; }
+#s10 .ph .mid { display: flex; align-items: center; justify-content: center; }
+#s10 .kv { display: grid; grid-template-columns: 96px 1fr; padding: 18px 0; border-top: 1px solid #c3d3ea; }
+#s10 .kv .k { font-size: 22px; color: var(--muted); }
+
+/* 12 成果 */
+#s12 .wrap { display: grid; grid-template-columns: 540px 1fr; gap: 56px; }
+#s12 .bars { margin-top: 26px; }
+#s12 .b { display: grid; grid-template-columns: 238px 1fr; align-items: center; height: 38px; font-size: 22px; }
+#s12 .b .track { display: flex; align-items: center; gap: 10px; }
+#s12 .b .fill { height: 24px; background: var(--title); border-radius: 0 4px 4px 0; }
+#s12 .b.f .lab { font-weight: 700; }
+#s12 .b .v { font-family: var(--mono); font-weight: 700; }
+#s12 .blk + .blk { margin-top: 22px; }
+#s12 .rulehd { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+#s12 .res { display: flex; gap: 16px; align-items: baseline; margin-top: 8px; font-size: 22px; }
+#s12 .pass { font-family: var(--mono); font-weight: 700; color: var(--title); white-space: nowrap; }
+
+/* 13 纸箱 */
+#s13 .grid { display: grid; grid-template-columns: 800px 64px 1fr 64px 1fr; row-gap: 22px; }
+#s13 .hd { font-size: 22px; color: var(--muted); border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+#s13 .mid { display: flex; align-items: center; justify-content: center; }
+#s13 .pt { font-size: 24px; }
+#s13 .pt p + p { margin-top: 12px; }
+
+/* 14 合格证 */
+#s14 .wrap { display: grid; grid-template-columns: 860px 1fr; gap: 52px; }
+#s14 .stp { display: grid; grid-template-columns: 52px 1fr; padding: 14px 0; border-top: 1px solid var(--line); }
+#s14 .stp .n { font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--title); }
+
+/* 15 指标 */
+#s15 .m { display: grid; grid-template-columns: 110px 400px 1fr 340px 260px; align-items: start; border-top: 1px solid var(--line); padding: 36px 0; }
+#s15 .m .ix { font-size: 72px; font-weight: 700; color: var(--title); line-height: .9; font-family: var(--mono); }
+#s15 .hd { display: grid; grid-template-columns: 110px 400px 1fr 340px 260px; font-size: 22px; color: var(--muted); border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
+
+/* 16 里程碑 */
+#s16 .ms { display: grid; grid-template-columns: 200px repeat(3, 1fr); column-gap: 24px; }
+#s16 .ms .c { padding: 16px 20px; }
+#s16 .ms .rh { font-size: 22px; color: var(--muted); padding: 22px 0; border-top: 1px solid var(--line); }
+#s16 .ms .cell { border-top: 1px solid var(--line); padding: 22px 0; font-size: 24px; line-height: 1.45; }
+#s16 .ms .head { background: var(--card); padding: 18px 22px; }
+
+/* 18 决定 */
+#s18 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; height: 450px; }
+#s18 .who { display: grid; grid-template-columns: 130px 1fr; row-gap: 22px; align-items: end; }
+#s18 .card { display: flex; flex-direction: column; }
+#s18 .blank { border-bottom: 2px solid var(--risk); display: inline-block; width: 220px; color: var(--risk); font-weight: 700; }
+#s18 .act { margin-top: 32px; display: flex; align-items: center; gap: 24px; border-left: 8px solid var(--key); background: var(--paper); padding: 20px 28px; }
+</style>
+</head>
+<body>
+
+<!-- 01 封面 -->
+<section class="slide" id="s01" data-sec="0" data-src="">
+  <div class="cover-l">
+    <div class="eyebrow">甬联电子 · 工程变更管理试点汇报</div>
+    <h1>AI 辅助的全链路智能化<br>工程变更管理系统</h1>
+    <div class="sub">从变更签批，到首张工单用对版本</div>
+    <p class="say">一张变更单签完之后，负责人需要知道：获批的变更，什么时候真正进入了现场。</p>
+    <div class="ask"><span class="tag risk">待决</span><span>是否同意以包装变更开展首轮试点，由五个岗位共同验收</span></div>
+  </div>
+  <div class="chain">
+    <div class="small muted" style="margin-bottom:14px">一张变更单的完成证据</div>
+    <div class="node"><div class="lab">图纸版本</div><div class="id">DWG-B</div><div class="small">工程核准、ECN 发布的受控版本</div></div>
+    <div class="ard"></div>
+    <div class="node"><div class="lab">适用工单</div><div class="id">DEMO-WO-001</div><div class="small">首张适用工单登记实际所用图稿</div></div>
+    <div class="ard"></div>
+    <div class="node last"><div class="lab">首检凭证</div><div class="id">FIRST-ARTICLE-001</div><div class="small"><span class="key">品质核对通过</span>，变更才算进入现场</div></div>
+    <div class="note">编号取自原型演示单</div>
+  </div>
+  <div class="meta">汇报对象：企业负责人 · 投资人　｜　2026 年 11 月　｜　来源：企业需求宣讲、《工程变更管理办法》YL-SL3-001、纸箱变更样单</div>
+</section>
+
+<!-- 02 结论摘要 -->
+<section class="slide" id="s02" data-sec="1" data-src="来源：企业需求；纸箱、合格证两份变更样单；本地原型。试点范围为本组建议，待企业确认">
+  <div class="t">建议先用包装变更试点，验清三件事</div>
+  <div class="lead">试点范围：包装类变更（企业提供的纸箱、合格证两张样单）　验收方：业务、工程、仓库、生产、品质</div>
+  <div class="body">
+    <div class="cards">
+      <div class="card">
+        <div class="num">01</div>
+        <div class="h2" style="margin-top:6px">谁来办</div>
+        <div class="q">负责人能看到下一步由谁办、已经等了多久</div>
+        <div class="do">每张单按岗位生成待办；到时限前提醒，超时<span class="key">升级到主管、PMC，再到副总</span></div>
+        <div class="ev">凭证：待办、提醒与升级记录</div>
+      </div>
+      <div class="card">
+        <div class="num">02</div>
+        <div class="h2" style="margin-top:6px">用哪版</div>
+        <div class="q">车间能查到当前工单该用哪一版图纸</div>
+        <div class="do">首张适用工单登记实际所用图稿；与核准版本不符，<span class="key">立即生成错版异常</span></div>
+        <div class="ev">凭证：首张工单、首检记录</div>
+      </div>
+      <div class="card">
+        <div class="num">03</div>
+        <div class="h2" style="margin-top:6px">凭什么结案</div>
+        <div class="q">品质依据凭证决定能否结案</div>
+        <div class="do">签收反馈、存量处置、异常整改三项凭证齐全，<span class="key">系统才放行结案</span></div>
+        <div class="ev">凭证：处置过账凭证、整改记录</div>
+      </div>
+    </div>
+    <div class="decide"><span class="tag risk">待决</span><span class="h3">是否同意以包装变更开展首轮试点，由业务、工程、仓库、生产、品质共同验收？</span></div>
+  </div>
+</section>
+
+<!-- 03 痛点 -->
+<section class="slide" id="s03" data-sec="1" data-src="来源：纸箱变更样单第 1 页（局部，原样未改）；合格证变更样单；《工程变更管理办法》YL-SL3-001">
+  <div class="t">一张变更单签完，现场还有三件事可能落空</div>
+  <div class="body">
+    <div class="ev">
+      <div><img class="doc" src="assets/carton_notice.png" alt="纸箱变更单通知签收栏"><div class="cap">纸箱变更单（2026.10.07）第 1 页 · 通知签收栏</div></div>
+      <div class="why">
+        <div class="tag mute">原单记载</div>
+        <p style="margin-top:14px">两张企业样单的<b>通知签收栏都是空白</b>。纸面上看不出七个部门是否收到通知，更看不出收到以后做了什么。</p>
+      </div>
+    </div>
+    <table class="tbl">
+      <tr><th style="width:250px">交接点</th><th style="width:520px">已经发生的动作</th><th>仍可能落空，缺少的证据</th></tr>
+      <tr><td class="h3">工程 → 生产</td><td>工程已改图，发布新版</td><td><span class="risk">生产仍可能领用旧版</span>：缺少首张适用工单实际用了哪一版的记录</td></tr>
+      <tr><td class="h3">生产 → 仓库</td><td>旧料已移入隔离区</td><td><span class="risk">旧料仍可能未报废</span>：缺少实物处置与库存过账凭证</td></tr>
+      <tr><td class="h3">各部门 → 负责人</td><td>各部门已签收</td><td><span class="risk">谁在等待、谁已逾期难以判断</span>：缺少当前责任岗位与分段计时</td></tr>
+    </table>
+    <div class="take">要补的不是更多签字，而是每个交接点的<span class="key">现场凭证</span>。</div>
+  </div>
+</section>
+
+<!-- 04 方案看板 -->
+<section class="slide" id="s04" data-sec="1" data-src="来源：企业原始诉求与答疑；赛题要求；backend/workflow_engine.py 七阶段状态机与结案检查">
+  <div class="t">五项管理诉求，都能落到一张变更单上验收</div>
+  <div class="body">
+    <div class="grid">
+      <div class="hdr">管理诉求</div>
+      <div class="step">申请<small>各部门可发起</small><small>以销售为主</small></div><div class="step">评估<small>七部门会签</small></div><div class="step">核准<small>副总经理</small></div>
+      <div class="step">发布<small>工程 / 开发部</small></div><div class="step">执行<small>通知部门</small></div><div class="step">归档<small>品质</small></div>
+      <div class="hdr" style="padding-left:28px">验收证据</div>
+    </div>
+    <div style="height:14px"></div>
+    <!-- 每行：诉求 | 6 列流程（span 覆盖对应环节） | 证据 -->
+    <div class="grid" id="s04rows"></div>
+  </div>
+</section>
+
+<!-- 05 计时 -->
+<section class="slide" id="s05" data-sec="2" data-src="来源：workflow_engine.py workflow_clock、check_sla_and_escalate；SLA 提醒升级与代办测试；演示单 DEMO-ECN-CARTON-EXECUTION">
+  <div class="t">分开计时，负责人才能找准该催办的环节</div>
+  <div class="body">
+    <div class="band">
+      <span class="ev first" style="left:0;transform:none">提交会签</span>
+      <span class="ev" style="left:31%">核准</span>
+      <span class="ev" style="left:64.2%">约定切换达成</span>
+      <span class="ev" style="left:82.4%">执行时限</span>
+      <div class="seg a">审批等待</div>
+      <div class="seg b">获准消纳旧料 · 不计逾期</div>
+      <div class="seg c1">现场执行</div>
+      <div class="seg c2">执行逾期</div>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="code">APPROVAL_WAIT</div>
+        <div>时限 24 小时（急件 4 小时）。用掉 75% 时提醒；超时升级部门主管与 PMC，超 2 倍升级副总；不在岗可实名代办。</div>
+        <div class="who">当前责任：未会签的必审部门，财务排在最后</div>
+      </div>
+      <div>
+        <div class="code">APPROVED_CONSUMING_OLD_STOCK</div>
+        <div>核准时已约定旧料可继续用完。这段时间不算员工逾期，页面显示<b>切换条件</b>（按订单、批次或日期）。</div>
+        <div class="who">当前责任：采购停止补购旧料，计划盯切换点</div>
+      </div>
+      <div>
+        <div class="code">EXECUTION_AFTER_TRIGGER</div>
+        <div>切换条件达成后开始计时。超时未登记实际执行，<span class="risk">标为逾期</span>，并列出未完成凭证的主责人。</div>
+        <div class="who">当前责任：生产、仓库，品质复核</div>
+      </div>
+    </div>
+    <div class="bottom">
+      <div class="card row" style="flex:1;gap:32px;align-items:center;padding:22px 32px">
+        <div class="big" style="font-size:120px;white-space:nowrap">48<span style="font-size:48px;letter-spacing:0"> 小时</span></div>
+        <div>演示单：切换条件达成已 48 小时，超出 24 小时时限，系统判定<span class="risk">执行逾期</span>，并提示首张工单错用旧图。</div>
+      </div>
+      <div class="row" style="width:520px;border:2px solid var(--risk);padding:22px 26px;align-items:center;gap:18px;align-self:center">
+        <span class="tag risk">待补充</span><span class="small">企业认可的时限与升级对象。当前按 24 小时、急件 4 小时演示</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 首张工单 -->
+<section class="slide" id="s06" data-sec="2" data-src="来源：YL-SL3-001；ai_assessor.py 旧料切换三项决定；workflow_engine.py execution_signoff、record_effective；纸箱执行演示单">
+  <div class="t">签收之后，首张适用工单要能证明新版已启用</div>
+  <div class="body">
+    <div class="lanes">
+      <div class="ln">工程</div>
+      <div class="cell"><div class="box"><b>发布 ECN</b>核准图稿 DWG-B</div></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="ln">采购</div>
+      <div class="cell"></div><div class="cell"><div class="box"><b>① 停止补购旧料</b>凭证：旧料未交采购单处置记录</div></div><div class="cell"><div class="box"><b>② 开始采购新料</b>凭证：新版规格及首张新料采购单</div></div><div class="cell"></div>
+      <div class="ln">生产</div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"><div class="box kb"><b class="key">③ 首张适用工单领用新料</b>工单号、实用图稿、发料凭证</div></div><div class="cell"></div>
+      <div class="ln">品质</div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"><div class="box"><b>核对图稿与首检凭证</b>版本不符即生成错版异常</div></div>
+    </div>
+    <div class="wo">
+      <div class="card"><div class="small muted">首张适用工单</div><div class="h3 mono">DEMO-WO-001</div><div class="small">应执行 <b>DWG-B</b>，登记实用 <span class="risk">DWG-A</span></div></div>
+      <span class="ar"></span>
+      <div class="card" style="background:#fff;border:2px solid var(--risk)"><div class="small muted">系统反应</div><div class="h3 risk">生成错版异常，阻断结案</div><div class="small">主责：班组长</div></div>
+      <span class="ar"></span>
+      <div class="card"><div class="small muted">整改后</div><div class="h3"><span class="key">切换新版</span> DWG-B</div><div class="small">首检凭证 FIRST-ARTICLE-001，品质复核解除</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 追溯 -->
+<section class="slide" id="s07" data-sec="2" data-src="来源：纸箱变更样单第 1、4 页；/api/traceability 返单谱系；尺寸属性测试。V1.0 为原型内置的历史演示单">
+  <div class="t">返单时，可以沿料号查到上次实际交付的版本</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="path">客户（已脱敏） <span class="ar" style="width:28px"></span>　料号 <b class="mono" style="color:var(--ink)">YL-CAT6-SZ380</b></div>
+        <div class="ver">
+          <div class="v"><div class="vn">V1.0</div><div class="small muted mono">2026-04-10 · HIST-SZ380-10 · 已归档</div><div>旧版 380×380×280 mm 纸箱</div></div>
+          <div class="v now"><div class="vn" style="color:var(--title)">V1.1</div><div class="small muted mono">2026-10-07 · REAL-ECN-20261007-02</div><div>印刷与纸板强度变更，<b>外尺寸不变</b></div></div>
+        </div>
+        <div class="card" style="padding:20px 24px;margin-top:6px">
+          <div class="small">每一版都挂着：改前改后、适用订单或批次、核准与实际生效时间。返单时先看<b>上一版实际交付</b>，不是最近一次申请。</div>
+        </div>
+        <div class="small muted" style="margin-top:16px">也可以直接问：“这个料号近半年改过几次，改了什么？”</div>
+      </div>
+      <div>
+        <table class="tbl">
+          <tr><th style="width:240px">属性</th><th>V1.1 原单记载</th><th style="width:250px">判读</th><th style="width:190px">来源</th></tr>
+          <tr><td class="h3">外尺寸</td><td class="mono">380×380×280 mm</td><td>不变</td><td class="small muted">第 1、4 页</td></tr>
+          <tr><td class="h3">制造尺寸<br><span class="small muted" style="font-weight:400">展开图</span></td><td class="mono">370×370×270 mm</td><td>制造参数，<b>并非外箱变小</b></td><td class="small muted">第 4 页</td></tr>
+          <tr><td class="h3">印刷颜色</td><td class="chg">单黑</td><td>变更</td><td class="small muted">第 1、4 页</td></tr>
+          <tr><td class="h3">材质</td><td class="chg">5 层五坑瓦楞纸</td><td>变更</td><td class="small muted">第 4 页</td></tr>
+          <tr><td class="h3">耐破强度</td><td class="chg mono">12.7 kgf/cm²</td><td>变更</td><td class="small muted">第 4 页</td></tr>
+          <tr><td class="h3">边压</td><td class="chg mono">≥ 6000 N/m</td><td>变更</td><td class="small muted">第 4 页</td></tr>
+        </table>
+        <div class="small muted" style="margin-top:14px">外尺寸与制造尺寸分两栏，避免把两种属性误读成一次尺寸缩减。<span class="chg">亮蓝</span>为本次变化字段。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 08 AI 边界 -->
+<section class="slide" id="s08" data-sec="2" data-src="来源：ai_assessor.py；main.py human_action；AI 越权拒绝与审计测试（本地快照复跑）；合格证变更样单">
+  <div class="t">AI 给出有依据的建议，关键动作由服务端把关</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="card sug" style="padding:24px 30px">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="h2">大模型建议 · 合格证变更单</div><span class="tag blue">草稿，待岗位确认</span></div>
+          <div class="row3"><div class="h3">发现什么</div><div>库存查询栏有 5 处空白，标为<b>待盘点核实</b>，不按 0 计入<div class="small muted">半成品在制、半成品库存、仓库库存、采购在途、已下单在制</div></div></div>
+          <div class="row3"><div class="h3">依据在哪</div><div>原单库存查询栏：只有写明“0”才算零库存</div></div>
+          <div class="row3"><div class="h3">谁来确认</div><div>计划、仓库、采购填写实数；业务人员可<b>采纳、修改或驳回</b>，原建议与最终意见同时留痕。</div></div>
+        </div>
+        <div class="log"><span class="muted">2026-11-27 18:54:03Z</span>　AI-Copilot · 自称品质部<br><span class="risk">AI_ACTION_DENIED</span>　POST …/reviews/{department}</div>
+        <div class="small muted" style="margin-top:8px">审计记录（本地快照复跑，已脱敏）：AI 冒用品质部身份提交会签，被拒绝，单据未改变。</div>
+      </div>
+      <div>
+        <div class="row" style="align-items:flex-end;gap:20px">
+          <div class="big" style="font-size:150px">22</div>
+          <div style="padding-bottom:12px"><b>个人工动作接口</b>，统一在服务端校验身份。<br>能力边界写在权限里，<b>不靠提示语约束</b>。</div>
+        </div>
+        <table class="tbl perm" style="margin-top:18px">
+          <tr><th>动作</th><th style="width:170px">大模型</th><th style="width:250px">由谁办理</th></tr>
+          <tr><td>生成评估草稿、校验缺漏</td><td><b>允许</b></td><td>岗位人员复核</td></tr>
+          <tr><td>部门会签</td><td class="deny">拒绝 403</td><td>本部门</td></tr>
+          <tr><td>副总核准</td><td class="deny">拒绝 403</td><td>副总经理</td></tr>
+          <tr><td>发布 ECN</td><td class="deny">拒绝 403</td><td>工程部、开发部</td></tr>
+          <tr><td>存量处置确认</td><td class="deny">拒绝 403</td><td>处置责任岗位</td></tr>
+          <tr><td>品质结案</td><td class="deny">拒绝 403</td><td>品质部、副总经理</td></tr>
+        </table>
+        <div class="row" style="gap:14px;align-items:center;margin-top:16px"><span class="tag risk">待验</span><span class="small">生产环境可信身份（统一登录或服务账号）接入</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 结案 -->
+<section class="slide" id="s09" data-sec="2" data-src="来源：workflow_engine.py closure_status、set_disposition；隔离与部分处置阻断结案测试；演示单 DEMO-ECN-CARTON-EXECUTION">
+  <div class="t">旧料只移入隔离区，品质仍不能结案</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="states">
+          <div class="st"><b>待处置</b><span>PENDING</span><em>阻断结案</em></div><span class="ar" style="width:26px"></span>
+          <div class="st"><b>已隔离</b><span>ISOLATED</span><em>阻断结案</em></div><span class="ar" style="width:26px"></span>
+          <div class="st"><b>部分处置</b><span>PARTIAL</span><em>阻断结案</em></div><span class="ar" style="width:26px"></span>
+          <div class="st ok"><b>已处置并过账</b><span>COMPLETED</span><em>确认过账</em></div>
+        </div>
+        <p style="margin-top:18px">报废决定、实物处置、库存过账分别留痕：每增加一笔完成数量，必须对应一张<b>新的处置或过账凭证号</b>。</p>
+        <div class="row" style="gap:56px;margin-top:34px;align-items:flex-end">
+          <div><div class="small muted">已批报废</div><div class="big" style="font-size:110px;color:var(--ink)">10</div></div>
+          <div><div class="small muted">已完成</div><div class="big" style="font-size:110px">6</div></div>
+          <div><div class="small muted">未清差额</div><div class="big" style="font-size:110px;color:var(--risk)">4</div></div>
+          <div class="small muted" style="padding-bottom:10px">演示批次 DEMO-OLD-LOT-01<br>旧纸箱，单位：只</div>
+        </div>
+        <div class="bar">
+          <div style="width:60%;background:var(--title);border-radius:4px 0 0 4px">已完成 6 · 凭证 DEMO-SCRAP-006</div>
+          <div style="flex:1;background:var(--risk);border-radius:0 4px 4px 0">未清 4 · 主责仓管员</div>
+        </div>
+      </div>
+      <div class="card" style="padding:26px 30px">
+        <div class="h2" style="margin-bottom:12px">结案检查</div>
+        <div class="gate"><span class="n">①</span><div><b>通知部门签收并反馈</b><div class="small">已通过</div></div></div>
+        <div class="gate"><span class="n">②</span><div><b>非零存量处置凭证核平</b><div class="small"><span class="risk">阻断</span>：已批 10、已完成 6、未清差额 4<br>补办岗位：仓库</div></div></div>
+        <div class="gate"><span class="n">③</span><div><b>执行异常整改闭环</b><div class="small"><span class="risk">阻断</span>：工单 DEMO-WO-001 错用 DWG-A，应执行 DWG-B<br>补办岗位：生产，品质复核</div></div></div>
+        <div class="gate" style="grid-template-columns:1fr"><div class="small">结案权限：仅品质部或副总经理；补齐 4 只凭证并整改后，测试中成功结案。</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 实施 -->
+<section class="slide" id="s10" data-sec="3" data-src="来源：企业岗位职责；企业介绍第 17 页（MES 建设）；本地项目架构。成员与排期待补充">
+  <div class="t">先让业务岗位共同走通一张单，再确定接口范围</div>
+  <div class="body">
+    <div class="ph">
+      <div class="card">
+        <div class="num">阶段 1</div><div class="h2" style="margin:4px 0 14px">规则确认</div>
+        <div class="kv"><span class="k">牵头</span><span>企业流程负责人</span></div>
+        <div class="kv"><span class="k">参与</span><span>工程、品质、财务；项目组整理规则</span></div>
+        <div class="kv"><span class="k">交付物</span><span>时限与升级对象、必审部门与顺序、结案权限确认表</span></div>
+        <div class="kv"><span class="k">周期</span><span class="risk">待补充</span></div>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="card">
+        <div class="num">阶段 2</div><div class="h2" style="margin:4px 0 14px">历史样单回放</div>
+        <div class="kv"><span class="k">牵头</span><span>项目组</span></div>
+        <div class="kv"><span class="k">参与</span><span>工程、仓库、生产、品质共同走单</span></div>
+        <div class="kv"><span class="k">交付物</span><span>纸箱、合格证两张样单的回放记录与问题清单</span></div>
+        <div class="kv"><span class="k">周期</span><span class="risk">待补充</span></div>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="card">
+        <div class="num">阶段 3</div><div class="h2" style="margin:4px 0 14px">现场试点</div>
+        <div class="kv"><span class="k">牵头</span><span>业务负责人</span></div>
+        <div class="kv"><span class="k">参与</span><span>生产、仓库、品质、信息部门</span></div>
+        <div class="kv"><span class="k">交付物</span><span>首张工单与首检凭证、报废过账凭证、库存与 MES 接口清单</span></div>
+        <div class="kv"><span class="k">周期</span><span class="risk">待补充</span></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:30px;gap:24px;align-items:center;border-top:2px solid var(--ink);padding-top:20px">
+      <span class="tag mute">为什么接口放最后</span>
+      <span>企业 MES 于 2025 年启动建设，目前处于实施阶段（企业介绍第 17 页）。先用一张单把岗位规则走通，接口范围才不会反复改。</span>
+    </div>
+  </div>
+</section>
+
+<!-- 11 质量保障 -->
+<section class="slide" id="s11" data-sec="3" data-src="来源：否决退回、定向重审、财务末位会签、重报价失效与脱敏测试；生产环境身份接入为待验项">
+  <div class="t">一票否决阻断发布，重报价让财务意见失效</div>
+  <div class="body">
+    <table class="tbl">
+      <tr><th style="width:330px">触发事件</th><th>系统反应</th><th style="width:420px">复核证据</th><th style="width:150px">状态</th></tr>
+      <tr><td class="h3">必审部门选择“不同意”</td><td>整单退回实际发起人，核准与发布接口同时拦截；<br>非销售发起且涉及客户时，抄送业务部</td><td class="small">审计 <span class="mono">VETO</span> 前后快照；4 项测试</td><td><span class="tag blue">已验证</span></td></tr>
+      <tr><td class="h3">采购改报价、仓库改数量、<br>生产改用量</td><td>已签的财务意见<span class="key">自动失效</span>，须按新依据重核；<br>财务始终排在其他必审部门之后会签</td><td class="small">审计 <span class="mono">FINANCE_REVIEW_EXPIRED</span>；<br>3 项测试</td><td><span class="tag blue">已验证</span></td></tr>
+      <tr><td class="h3">生产环境的操作身份</td><td>原型按请求中的岗位身份识别人员与 AI；试点需接入统一登录或服务账号</td><td class="small">身份接入验收记录</td><td><span class="tag risk">待验</span></td></tr>
+      <tr><td class="h3">对外导出单据</td><td>客户名称、客户料号、人员签名、单价自动遮盖</td><td class="small">导出接口测试</td><td><span class="tag risk">范围待定</span></td></tr>
+    </table>
+    <div class="card row" style="margin-top:28px;gap:22px;align-items:center;padding:22px 30px">
+      <span class="tag mute">纸箱单回放</span>
+      <span>财务已会签 <span class="ar" style="width:30px"></span> 采购再次改价 <span class="ar" style="width:30px"></span> 财务意见失效，单据退回评估 <span class="ar" style="width:30px"></span> <span class="risk">副总核准被拦截</span></span>
+    </div>
+  </div>
+</section>
+
+<!-- 12 成果与代码 -->
+<section class="slide" id="s12" data-sec="3" data-src="来源：本地快照 pytest 输出（2026-11-28 复跑）；backend/main.py；backend/workflow_engine.py；tests/test_pcic_backend.py">
+  <div class="t">本地原型已通过 31 项自动化测试</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="big" style="font-size:180px">31</div>
+        <div class="h3" style="margin-top:10px">本地快照自动化测试通过项</div>
+        <div class="small muted mono" style="margin-top:4px">pytest · 31 passed · 0 failed · 4.87 s</div>
+        <div class="small muted">另有 1 条测试客户端依赖弃用警告</div>
+        <div class="bars" id="s12bars"></div>
+      </div>
+      <div>
+        <div class="blk">
+          <div class="rulehd"><span class="tag blue">规则 A</span><span class="h3">AI 身份不能代批、处置或结案</span><span class="small muted mono">backend/main.py:156</span></div>
+<pre class="code"><span class="k">def</span> human_action(request: Request):
+    actor = unquote(request.headers.get(<span class="s">"X-Actor"</span>, <span class="s">""</span>)).strip()
+    <span class="c">…</span>
+    <span class="k">if</span> workflow.is_ai_identity(actor, department):
+        <span class="c">…</span> tx.audit(scope, actor, department, <span class="s">"AI_ACTION_DENIED"</span>, <span class="c">…</span>)
+        <span class="hl"><span class="k">raise</span> DomainError(detail, 403)</span>
+HUMAN_ACTION = [Depends(human_action)]  <span class="c"># 挂载到 22 个人工动作接口</span></pre>
+          <div class="res"><span class="pass">5 passed</span><span>5 个接口 × 2 种 AI 身份，全部返回 403；单据不变；审计新增 <span class="mono">AI_ACTION_DENIED</span></span></div>
+        </div>
+        <div class="blk">
+          <div class="rulehd"><span class="tag blue">规则 B</span><span class="h3">处置未核平，不能结案</span><span class="small muted mono">backend/workflow_engine.py:657</span></div>
+<pre class="code"><span class="k">def</span> closure_status(ecn):
+    <span class="k">for</span> item_id, quantity <span class="k">in</span> inventory_items(ecn):
+        <span class="c">…</span>
+        <span class="k">if</span> <span class="c">…</span> item.status != <span class="s">"DISPOSED_COMPLETED"</span> <span class="k">or</span> (item.remaining_qty <span class="k">or</span> 0) &gt; 0:
+            reasons.append({<span class="s">"gate"</span>: <span class="s">"DISPOSITION"</span>, <span class="s">"remaining_qty"</span>: remaining, <span class="c">…</span>})
+    <span class="c">…</span>
+    <span class="hl"><span class="k">return</span> {<span class="s">"can_close"</span>: ecn.status == State.TRACKING <span class="k">and not</span> reasons, <span class="c">…</span>}</span></pre>
+          <div class="res"><span class="pass">1 passed</span><span class="mono">assert (approved, completed, remaining) == (10, 6, 4)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 纸箱样单 -->
+<section class="slide" id="s13" data-sec="4" data-src="来源：纸箱变更样单第 1、4 页（签名、单价已遮盖，客户栏原单空白）；尺寸属性测试；采购重报价测试">
+  <div class="t">纸箱变更要同时核清图纸属性和采购影响</div>
+  <div class="body">
+    <div class="grid">
+      <div class="hd">原单局部　<span class="tag mute" style="font-size:22px;padding:0 8px">原单记载</span></div><div></div>
+      <div class="hd">同属性字段对照</div><div></div>
+      <div class="hd">原型处理　<span class="tag blue" style="font-size:22px;padding:0 8px">原型回放</span></div>
+
+      <div><img class="doc" src="assets/carton_spec.png" alt="纸箱规格"><div class="cap">第 4 页附件：第 4 行同时写着制造尺寸与外尺寸</div></div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="pt">
+        <p><b>外尺寸</b> 380×380×280：第 1 页与第 4 页一致，<b>不变</b></p>
+        <p><b>制造尺寸</b> 370×370×270：展开图的制造参数，不与外尺寸比较</p>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="pt">
+        <p>大模型提示：两项尺寸属性不同，<b>切勿误判为外箱变小</b></p>
+        <p class="key">工程、生产核对受控图稿属性</p>
+      </div>
+
+      <div><img class="doc" src="assets/carton_purchase.png" alt="采购报价"><img class="doc" src="assets/carton_finance.png" alt="财务签核" style="border-top:0"><div class="cap">第 1 页：采购重新报价；业务维持原价、客户不承担；财务部签核栏空白</div></div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="pt">
+        <p><b>采购</b>：材料单价上调</p>
+        <p><b>业务</b>：对客户维持原价，差价由公司承担</p>
+        <p><b>财务</b>：<span class="risk">签核栏空白</span></p>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="pt">
+        <p>报价变化 → 财务列为必审，<b>排在其他必审部门之后</b></p>
+        <p>再次改价 → 财务意见失效，副总核准被拦截</p>
+        <p>已下单在制 1,200 只未选消化方式 → 提示补选</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 合格证样单 -->
+<section class="slide" id="s14" data-sec="4" data-src="来源：增加合格证变更样单（客户名、签名、单价已遮盖）；项目种子数据；核准与实际生效逻辑">
+  <div class="t">增加一张合格证，也要核到包装工位</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <img class="doc" src="assets/cert_change.png" alt="合格证变更说明">
+        <img class="doc" src="assets/cert_stock.png" alt="合格证库存查询" style="margin-top:14px">
+        <div class="cap">增加合格证变更单（2026.10.27）第 1 页：变更说明与库存查询栏</div>
+      </div>
+      <div>
+        <div class="stp"><span class="n">01</span><div><b>新增要求</b><div class="small">成品增加合格证（90×54 mm，外购）；圆形标签改为有中心孔、表面覆膜</div></div></div>
+        <div class="stp"><span class="n">02</span><div><b>涉及物料</b><div class="small">合格证 3304911、圆形标签 3304843 为新增物料，财务列为必审；ECN 同步改《包装规范》与 BOM</div></div></div>
+        <div class="stp"><span class="n">03</span><div><b>适用工单</b><div class="small">成品在制 300（黄 260、黑 40）未选消化方式；半成品、仓库、采购栏留空，标为待盘点核实</div></div></div>
+        <div class="stp"><span class="n">04</span><div><b>包装工位首检</b><div class="small">首张适用工单贴附新合格证，并留首检记录</div><div class="row" style="gap:12px;align-items:center;margin-top:8px"><span class="tag risk">待补充</span><span class="small">现场执行回执样式</span></div></div></div>
+        <div style="margin-top:18px;border-left:8px solid var(--key);background:var(--paper);padding:16px 22px">
+          <div class="small muted">完成条件</div>
+          <div><span class="key">包装工位</span>首张适用工单用上新合格证，品质首检通过</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 指标 -->
+<section class="slide" id="s15" data-sec="4" data-src="来源：企业诉求；原型可记录的审计事件。指标为试点建议，统计口径需双方确认">
+  <div class="t">试点看三项：执行时长、用版正确率、凭证完整率</div>
+  <div class="body">
+    <div class="hd"><span></span><span>指标</span><span>起止事件或分子分母</span><span>数据凭证</span><span>基线与目标</span></div>
+    <div class="m"><span class="ix">01</span><div class="h2">发布到首次<br>有效执行时长</div><div>起：ECN 发布时间<br>止：首张适用工单登记实际生效（含首检凭证）</div><div class="small">审计事件<br><span class="mono">ECN_RELEASED → EFFECTIVE</span></div><div><span class="tag risk">待补充</span></div></div>
+    <div class="m"><span class="ix">02</span><div class="h2">用版正确率</div><div>用版正确的工单数 ÷ 抽查工单数</div><div class="small">首张工单实用图稿登记；错版异常记录</div><div><span class="tag risk">待补充</span></div></div>
+    <div class="m"><span class="ix">03</span><div class="h2">报废凭证<br>完整率</div><div>凭证齐全的报废项 ÷ 应报废项</div><div class="small">处置或过账凭证号；已批、已完成与差额</div><div><span class="tag risk">待补充</span></div></div>
+    <div class="row" style="gap:18px;align-items:center;margin-top:22px;border-top:2px solid var(--ink);padding-top:18px">
+      <span class="small muted">历史基线、样本量与统计周期需双方确认；有实测结果后再绘制试点前后对比图。</span>
+    </div>
+  </div>
+</section>
+
+<!-- 16 里程碑 -->
+<section class="slide" id="s16" data-sec="5" data-src="来源：本地测试；企业介绍第 17 页；supply_chain_sandbox.py。代码分支差异与生产接口状态待核验">
+  <div class="t">从原型到上线，需要逐项验收三道里程碑</div>
+  <div class="body">
+    <div class="ms">
+      <div></div>
+      <div class="head"><div class="num">里程碑 1</div><div class="h2">流程规则</div><div class="small muted">代码与测试</div></div>
+      <div class="head"><div class="num">里程碑 2</div><div class="h2">真实岗位</div><div class="small muted">工单、首检、处置凭证</div></div>
+      <div class="head"><div class="num">里程碑 3</div><div class="h2">系统接入</div><div class="small muted">身份、库存过账、MES</div></div>
+
+      <div class="rh">已有证据</div>
+      <div class="cell">31 项自动化测试通过；两张企业样单回放至归档；已处理<b>图纸属性混淆</b>、<b>报价变化</b></div>
+      <div class="cell">演示单走通“错版 → 整改 → 结案”；<b>部分报废</b>逐笔对凭证，差额 4 只阻断结案</div>
+      <div class="cell">大模型评估已上线；供应链沙盘可演示 BOM 传导、齐套校验、排产重算与回退</div>
+
+      <div class="rh">还需解决</div>
+      <div class="cell">企业确认时限、升级对象与结案权限</div>
+      <div class="cell">真实岗位走单；首检回执与报废过账凭证样式</div>
+      <div class="cell"><span class="risk">可信身份接入</span>；库存过账与 MES 接口（企业 MES 实施中）</div>
+
+      <div class="rh">由谁签收</div>
+      <div class="cell"><b>企业流程负责人</b></div>
+      <div class="cell"><b>生产、仓库、品质</b></div>
+      <div class="cell"><b>信息部门</b></div>
+
+      <div class="rh">当前位置</div>
+      <div class="cell"><span class="tag blue">本地验证已完成</span></div>
+      <div class="cell"><span class="tag key">本次请求进入</span></div>
+      <div class="cell"><span class="tag mute">试点后启动</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 17 资源 -->
+<section class="slide" id="s17" data-sec="5" data-src="来源：拟议试点工作范围。人员、工日、单价、金额均待补充，便于双方核对估算依据">
+  <div class="t">先定试点范围与接口清单，再形成可签认预算</div>
+  <div class="body">
+    <table class="tbl">
+      <tr><th style="width:200px">工作包</th><th>企业投入</th><th>项目组投入</th><th style="width:330px">估算依据</th><th style="width:150px">金额</th></tr>
+      <tr><td class="h3">流程梳理</td><td>流程负责人；工程、品质、财务代表</td><td>规则整理、配置方案</td><td class="small">规则条目数、必审部门数</td><td class="risk">待补充</td></tr>
+      <tr><td class="h3">配置开发</td><td>关键用户验收</td><td>配置、修复、测试</td><td class="small">变更类型数、表单字段数</td><td class="risk">待补充</td></tr>
+      <tr><td class="h3">接口联调</td><td>信息部门；库存与 MES 接口人</td><td>接口开发与联调</td><td class="small">接口数量、数据量</td><td class="risk">待补充</td></tr>
+      <tr><td class="h3">现场验证</td><td>生产、仓库、品质岗位走单</td><td>驻场支持、问题修复</td><td class="small">试点单数、工位数</td><td class="risk">待补充</td></tr>
+      <tr><td class="h3">培训</td><td>各岗位使用人员</td><td>培训材料与讲解</td><td class="small">岗位数、人数</td><td class="risk">待补充</td></tr>
+      <tr><td class="h3">合计</td><td><span class="risk">待补充</span> 人日</td><td><span class="risk">待补充</span> 人日</td><td class="small muted">—</td><td class="risk">待补充</td></tr>
+    </table>
+    <div class="small muted" style="margin-top:20px">企业投入与项目组投入分列，人员、工日与单价由双方核对后填写。</div>
+  </div>
+</section>
+
+<!-- 18 决定 -->
+<section class="slide" id="s18" data-sec="5" data-src="来源：企业需求；纸箱与合格证样单；拟议试点安排">
+  <div class="t">请确认首个试点场景、业务负责人和验收口径</div>
+  <div class="body">
+    <div class="cards">
+      <div class="card">
+        <div class="num">01</div><div class="h2" style="margin:6px 0 16px">选场景</div>
+        <div>建议：<b>纸箱变更</b></div>
+        <div class="small" style="margin-top:12px">一张单同时涉及图纸属性、采购报价、旧料处置三类风险，最能检验系统</div>
+        <div class="small muted" style="margin-top:auto">备选：增加合格证变更</div>
+      </div>
+      <div class="card">
+        <div class="num">02</div><div class="h2" style="margin:6px 0 16px">定负责人</div>
+        <div class="who"><span>牵头人</span><span class="blank">待确认</span><span>现场凭证</span><span class="blank">待确认</span><span>品质签收</span><span class="blank">待确认</span></div>
+        <div class="small muted" style="margin-top:auto">现场凭证由生产、仓库提供</div>
+      </div>
+      <div class="card">
+        <div class="num">03</div><div class="h2" style="margin:6px 0 16px">定验收口径</div>
+        <div>第 15 页三项指标</div>
+        <div class="small" style="margin-top:12px;line-height:1.8">① 发布到首次有效执行时长<br>② 用版正确率<br>③ 报废凭证完整率</div>
+        <div class="small muted" style="margin-top:12px">需确认：起止事件、分子分母、样本量与统计周期</div>
+        <div style="margin-top:auto"><span class="tag risk">待确认</span></div>
+      </div>
+    </div>
+    <div class="act"><span class="tag key">会后行动</span><span>以双方认可的一张纸箱样单启动<span class="key">联合走查</span>　｜　复盘日期：<span class="risk">待补充</span></span></div>
+  </div>
+</section>
+
+<script>
+const SECS = ["项目理解", "痛点解法", "实施与验证", "样单与成效", "合作决定"];
+const slides = [...document.querySelectorAll(".slide")];
+slides.forEach((s, i) => {
+  const sec = +s.dataset.sec;
+  if (sec) {
+    const nav = document.createElement("div");
+    nav.className = "nav";
+    nav.innerHTML = `<span class="brand">PCIC · 工程变更管理</span><ol>${SECS.map((n, k) =>
+      `<li class="${k + 1 === sec ? "on" : ""}"><b>0${k + 1}</b>${n}</li>`).join("")}</ol>`;
+    s.prepend(nav);
+    const foot = document.createElement("div");
+    foot.className = "foot";
+    foot.innerHTML = `<span>${s.dataset.src}</span><span class="pg">${String(i + 1).padStart(2, "0")} / ${slides.length}</span>`;
+    s.append(foot);
+  }
+});
+
+// 04 看板行：诉求、覆盖环节（0-5 列）、系统动作、证据
+const rows04 = [
+  ["流转慢", [[1, 4, "分段计时：审批、旧料消纳、执行"]], "提醒与升级记录", "第 05 页"],
+  ["签后遗忘", [[3, 4, "责任待办 + 首张工单凭证"]], "首张工单实用图稿、首检凭证", "第 06 页"],
+  ["版本难追", [[0, 0, "版本关联"], [5, 5, "逐项差异"]], "版本树、字段差异与来源页码", "第 07 页"],
+  ["AI 辅助", [[0, 1, "大模型可复核建议"]], "依据引用、人工采纳／修改／驳回", "第 08 页"],
+  ["闭环不足", [[4, 5, "结案检查"]], "签收、处置、整改三项凭证", "第 09 页"],
+];
+const g = document.getElementById("s04rows");
+if (g) rows04.forEach(([need, spans, ev, pg]) => {
+  g.insertAdjacentHTML("beforeend", `<div class="need">${need}</div>`);
+  const lane = document.createElement("div");
+  lane.className = "lane"; lane.style.gridColumn = "2 / span 6";
+  spans.forEach(([a, b, label]) => {
+    lane.insertAdjacentHTML("beforeend",
+      `<div class="span" style="left:calc(${a} * 100% / 6 + 4px);width:calc(${b - a + 1} * 100% / 6 - 8px)">${label}</div>`);
+  });
+  g.append(lane);
+  g.insertAdjacentHTML("beforeend", `<div class="evi"><b>${ev}</b><span class="muted">${pg}</span></div>`);
+});
+
+// 12 测试分组条形图（单系列，按数量降序）
+const groups = [
+  ["流程主线与一票否决", 7], ["AI 权限边界", 5, 1], ["大模型建议与人工复核", 4], ["时限、升级与三种时钟", 4],
+  ["财务末位会签与重报价", 3], ["供应链沙盘", 3], ["追溯、脱敏与查询", 2], ["验收自检与前端", 2], ["执行凭证与结案", 1, 1],
+];
+const bars = document.getElementById("s12bars");
+if (bars) bars.innerHTML = groups.map(([n, v, f]) =>
+  `<div class="b ${f ? "f" : ""}"><span class="lab">${n}</span><span class="track"><span class="fill" style="width:${v * 34}px"></span><span class="v">${v}</span>${f ? '<span class="small muted">→ 右侧</span>' : ""}</span></div>`).join("");
+
+// ?s=N 只显示第 N 页，供逐页截图
+const n = +new URLSearchParams(location.search).get("s");
+if (n) { document.body.classList.add("single"); slides[n - 1]?.classList.add("on"); }
+</script>
+</body>
+</html>
