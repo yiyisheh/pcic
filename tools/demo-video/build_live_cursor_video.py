@@ -47,7 +47,7 @@ WIDTH, HEIGHT = 1920, 1080
 PORT = 8789
 BASE_URL = f"http://127.0.0.1:{PORT}"
 TTS_VOICE = "zh-CN-YunjianNeural"
-TTS_RATE = "+12%"
+TTS_RATE = "+26%"
 SAMPLE_RATE = 44100
 CHANNELS = 2
 SAMPLE_WIDTH = 2  # 16-bit PCM
@@ -70,11 +70,19 @@ def strip_html_for_tts(html_text: str) -> str:
         ("5/6", "6个中的5个"),
         ("V2.0 → V2.1", "V2.0 升级到 V2.1"),
         ("V1.0 到 V2.0", "V1.0 到 V2.0"),
-        ("REAL-ECN-20261027-01", "合格证历史父单"),
+        ("KT0469", "K T 0 4 6 9"),
+        ("DWG-A", "图稿A"),
+        ("DWG-B", "图稿B"),
         ("EXPIRED", "已失效状态"),
-        ("(TARGETED)", ""),
-        ("(KT0469 V2.1)", "KT0469 V2.1"),
-        ("【+ ", "【"),
+        ("TARGETED", "定向重审"),
+        ("NLQ", "自然语言"),
+        ("OPA", "O P A"),
+        ("BOM", "B O M"),
+        ("MES", "M E S"),
+        ("SLA", "S L A"),
+        ("HTTP 403", "403权限拒绝"),
+        ("YL-RD4-001", "标准受控"),
+        ("REAL-ECN-20261027-01", "合格证历史父单"),
         ("【", ""),
         ("】", ""),
         ("——", "，"),
@@ -545,6 +553,18 @@ class DemoDirector:
         self.click_selector('[data-act="role"]', move_sec=0.45, hold_before=0.12, hold_after=0.35)
         self.click_selector(f'[data-role="{role_index}"]', move_sec=0.42, hold_before=0.15, hold_after=0.55)
 
+    def type_text(self, selector: str, text: str, char_delay: float = 0.04) -> bool:
+        """Click an input/textarea with the fake cursor and visibly type text character by character."""
+        if not self.click_selector(selector, move_sec=0.45, hold_before=0.12, hold_after=0.18):
+            return False
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.press("Backspace")
+        for ch in text:
+            self.page.keyboard.type(ch)
+            self.wait(char_delay)
+        self.wait(0.3)
+        return True
+
 
 # =====================================================================
 # 3. Daytime Title & Outro Cards -> Short MP4 clips
@@ -651,8 +671,8 @@ def make_outro_card(path: Path) -> None:
     draw.text(((WIDTH - draw.textlength(sub, font=font(32, bold=True))) / 2, 330), sub, font=font(32, bold=True), fill=(8, 145, 178))
     cards = [
         ("第一层 · 流程基线", "7 阶段状态机 · 一票否决\n财务末位会签 · 三个 100% 门禁"),
-        ("第二层 · 可解释 AI", "尺寸防呆 · 库存三态\n人工 MODIFY/OVERRIDE · OPA 403"),
-        ("第三层 · 追溯配置", "返单版本树 · 慈溪/印尼双厂\n一键脱敏 · NLQ 智能问答"),
+        ("第二层 · 可解释 AI", "尺寸防呆 · 新旧料动态供求\n手打“通过” · 禁用一键采纳 · OPA 403"),
+        ("第三层 · 追溯配置", "原单三栏留存 · 返单版本树\n一键脱敏 · 手打提问 NLQ"),
         ("延伸闭环 · +10 分", "BOM 传导 · 工单齐套率\n罗森泰/高登产线重排与回退"),
     ]
     for i, (h, b) in enumerate(cards):
@@ -677,14 +697,14 @@ def ensure_title_outro_cards() -> tuple[Path, Path]:
     make_card_mp4(
         intro_png,
         intro_mp4,
-        5.5,
-        "纸质变更单跑遍八个部门只是开始——真正让甬联头疼的，是签字后的忘换图与假报废。",
+        3.6,
+        "纸质变更单跑遍八个部门只是开始，签后忘换图、假报废才是甬联最头疼的现场问题。",
     )
     make_card_mp4(
         outro_png,
         outro_mp4,
-        5.5,
-        "PCIC 生产变更智能协同系统——懂制度、懂样单、更懂甬联车间现场，感谢各位评委。",
+        3.6,
+        "PCIC 生产变更智能协同系统，懂制度、懂样单、更懂甬联车间，感谢各位评委。",
     )
     return intro_mp4, outro_mp4
 
@@ -697,7 +717,7 @@ def record_live_demo() -> Path:
     for f in RAW_DIR.glob("*.webm"):
         f.unlink()
 
-    # Pre-seed the two extra demo ECNs needed for Finance-Locked & Non-Sales Veto scenes
+    # Pre-seed the two extra demo ECNs needed for Finance-Locked & Non-Sales Veto scenes (with 小X actors)
     api_call(
         "POST",
         "/api/ecns",
@@ -714,11 +734,11 @@ def record_live_demo() -> Path:
             "price_handling": "维持原价",
             "cost_bearer": "客户不承担",
         },
-        actor="洪佳萍",
+        actor="小洪",
         dept="业务部",
     )
-    api_call("POST", "/api/ecns/DEMO-FINANCE-SERIAL/submit", actor="洪佳萍", dept="业务部")
-    for dept_n, act_n in [("工程部", "陈学文"), ("业务部", "洪佳萍"), ("计划部", "何巧玲"), ("生产部", "胡高见"), ("品质部", "王工")]:
+    api_call("POST", "/api/ecns/DEMO-FINANCE-SERIAL/submit", actor="小洪", dept="业务部")
+    for dept_n, act_n in [("工程部", "小陈"), ("业务部", "小洪"), ("计划部", "小何"), ("生产部", "小胡"), ("品质部", "小王")]:
         api_call("POST", f"/api/ecns/DEMO-FINANCE-SERIAL/reviews/{dept_n}", {"approved": True, "opinion": "同意"}, actor=act_n, dept=dept_n)
 
     api_call(
@@ -736,13 +756,13 @@ def record_live_demo() -> Path:
             "price_handling": "维持原价",
             "cost_bearer": "客户不承担",
         },
-        actor="陈学文",
+        actor="小陈",
         dept="工程部",
     )
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/submit", actor="陈学文", dept="工程部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/工程部", {"approved": True, "opinion": "工艺可行"}, actor="陈学文", dept="工程部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/生产部", {"approved": True, "opinion": "工模满足"}, actor="胡高见", dept="生产部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/业务部", {"approved": False, "opinion": "费用承担需改为客户承担后再议"}, actor="洪佳萍", dept="业务部")
+    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/submit", actor="小陈", dept="工程部")
+    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/工程部", {"approved": True, "opinion": "工艺可行"}, actor="小陈", dept="工程部")
+    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/生产部", {"approved": True, "opinion": "工模满足"}, actor="小胡", dept="生产部")
+    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/业务部", {"approved": False, "opinion": "费用承担需改为客户承担后再议"}, actor="小洪", dept="业务部")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -756,120 +776,50 @@ def record_live_demo() -> Path:
         t0 = time.perf_counter()
         d = DemoDirector(page, t0)
 
-        # Boot straight into Daytime Light Mode as 品质部·王工 on DEMO-ECN-CARTON-EXECUTION
-        page.goto(f"{BASE_URL}/#/ecn/DEMO-ECN-CARTON-EXECUTION/exec", wait_until="networkidle")
-        page.evaluate("localStorage.setItem('pcic.role', JSON.stringify({ dept: '品质部', actor: '王工' }));")
+        # Boot straight into Daytime Light Mode as 业务部·小洪 on Dashboard (Scene 1-1)
+        page.goto(f"{BASE_URL}/#/", wait_until="networkidle")
+        page.evaluate("localStorage.setItem('pcic.role', JSON.stringify({ dept: '业务部', actor: '小洪' }));")
         page.reload(wait_until="networkidle")
-        d.wait(0.8)
+        d.wait(0.6)
 
         # ==============================================================
-        # ACT 1: 黄金钩子 — 签了字却结不了案 + 现场纠偏绿灯结案
+        # 第一幕（3×3 之第 1 组）：建单、原单三栏留存与清醒 AI 复核
         # ==============================================================
-        print("  [ACT 1] Closure gate red block -> rectify -> green close", flush=True)
-        d.hud("ACT 1 · 黄金钩子（第一认同）", "痛点直击：全员签收却忘换旧图 & 旧料仅隔离未报废")
-        d.sub('看这张全员已签收的纸箱变更单：品质部王工点击 <span class="hl-red">【尝试品质结案】</span>，系统瞬间红灯拦截。')
-        d.spotlight(".gates", "三个 100% 结案门禁：错用旧图 DWG-A + 隔离区差 4 只未报废", "#e11d48")
-        d.wait(1.6)
-        d.clear_spot()
-        d.click_selector('[data-act="close-exec"]', move_sec=0.65, hold_before=0.2, hold_after=1.4)
+        print("  [ACT 1 · 1-1] 业务部·小洪专属工作台 + ERP/Excel 导入 + 原单三栏对照 + 脱敏", flush=True)
+        d.hud("第一幕 1-1 · 建单与原单留存", "业务部·小洪专属视图 · ERP一键导入 · 原单 vs AI vs 人工三栏对照")
+        d.sub('登录 <span class="hl">业务部 · 小洪</span>，工作台与权限视图按部门动态隔离。点击新建，一键导入 ERP 返单表。')
+        d.click_selector('[data-act="create"]', move_sec=0.45, hold_before=0.12, hold_after=0.6)
+        d.click_selector('[data-import-preset="erp-repeat"]', move_sec=0.45, hold_before=0.12, hold_after=0.9)
+        d.sub('18 项字段秒填，返单校验兼容老品首次无父单与派生型号；点击关闭，核查真实样单的原单留存。')
+        d.click_selector('.modal-h [data-close]', move_sec=0.4, hold_before=0.1, hold_after=0.4)
 
-        d.sub('车间首单仍错用旧图 <span class="hl-red">DWG-A</span>，批废 10 只旧箱只报废 6 只、<span class="hl-red">未清差额 4 只</span>——只隔离绝不能冒充完成。')
-        d.clear_spot()
-        d.smooth_scroll(320, duration=0.8)
-        d.wait(2.2)
-
-        # Complete remaining 4 cartons + DWG-B rectified voucher + resolve issue + effective
-        api_call(
-            "PUT",
-            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/dispositions/material_warehouse.stock_qty",
-            {"status": "DISPOSED_COMPLETED", "completed_qty": 10, "voucher_no": "DEMO-SCRAP-010"},
-            actor="演示仓管员",
-            dept="仓库",
+        d.click_selector('a[href="#/ecn/REAL-ECN-20261007-02"]', move_sec=0.45, hold_before=0.1, hold_after=0.7)
+        d.spotlight_by_js(
+            """() => {
+                const card = [...document.querySelectorAll('.card')].find(c => c.textContent.includes('原单原始数据留存'));
+                if (!card) return null;
+                const r = card.getBoundingClientRect();
+                return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 480) };
+            }""",
+            "原单快照 (source_evidence) vs AI 参考 vs 人工生效值三栏隔离",
+            "#0891b2",
+            scroll_offset=120,
         )
-        api_call(
-            "POST",
-            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/signoffs/生产",
-            {
-                "execution_feedback": "已纠正换版，首张工单按新版图稿 DWG-B 生产",
-                "execution_evidence": {"work_order": "DEMO-WO-001", "actual_version": "DWG-B", "voucher_no": "DEMO-WO-001-FIX"},
-            },
-            actor="胡高见",
-            dept="生产部",
-        )
-        _, demo_data = api_call("GET", "/api/ecns/DEMO-ECN-CARTON-EXECUTION")
-        for issue_id, issue in (demo_data.get("issues") or {}).items():
-            if issue.get("status") != "RESOLVED":
-                api_call(
-                    "POST",
-                    f"/api/ecns/DEMO-ECN-CARTON-EXECUTION/issues/{issue_id}/resolve",
-                    {"resolution": "品质部现场复核首检合格，确认切换新版图稿 DWG-B"},
-                    actor="王工",
-                    dept="品质部",
-                )
-        api_call("POST", "/api/ecns/DEMO-ECN-CARTON-EXECUTION/effective", {"condition_value": "DEMO-WO-001"}, actor="何巧玲", dept="计划部")
-
-        d.smooth_scroll(0, duration=0.6)
-        d.sub('仓库补齐剩余 4 只过账凭证、生产部换上 <span class="hl-green">DWG-B</span> 并经品质验证闭环后，刷新查看门禁——')
-        d.click_selector('[data-act="reload"]', move_sec=0.5, hold_before=0.15, hold_after=0.9)
-        d.sub('三个 100% 门禁瞬间全绿。点击 <span class="hl-green">【尝试品质结案】</span>，单据在同一事务内正式归档。')
-        d.spotlight(".gates", "三个 100% 门禁全部绿灯，可由品质部一键结案归档", "#16a34a")
-        d.wait(1.3)
+        d.sub('系统三栏分存 <span class="hl">原单快照、AI 提取参考与人工生效值</span>；点击顶栏脱敏，敏感信息自动掩码。')
+        d.wait(1.0)
         d.clear_spot()
-        d.click_selector('[data-act="close-exec"]', move_sec=0.55, hold_before=0.2, hold_after=1.4)
+        d.click_selector("#desens", move_sec=0.35, hold_before=0.1, hold_after=0.6)
+        d.click_selector("#desens", move_sec=0.3, hold_before=0.08, hold_after=0.3)
 
-        # Show Official YL-RD4-001 Electronic Stamped Form Sheet (Replacing paper routing!)
-        d.hud("ACT 1 · 终结纸质跑签（受控电子签章单）", "一键生成标准《YL-RD4-001》电子签章归档单 · 可打印 / 存 PDF")
-        d.sub('点击 <span class="hl">【YL-RD4-001 电子签章单】</span>：自动生成带七方电子红章、首单凭证与防伪溯源的标准受控单，彻底取代纸质单。')
-        d.click_selector('[data-act="print-form"]', move_sec=0.55, hold_before=0.18, hold_after=1.1)
-        d.spotlight("#yl-printable-sheet", "慈溪市甬联电子有限公司《YL-RD4-001 A》受控电子签章归档单", "#16a34a")
-        d.wait(1.6)
-        d.clear_spot()
-        page.evaluate("() => { const mb = document.querySelector('.modal-b'); if (mb) mb.scrollTo({ top: 360, behavior: 'smooth' }); }")
-        d.wait(1.8)
-        d.click_selector('.modal-h [data-close]', move_sec=0.45, hold_before=0.12, hold_after=0.6)
-
-        # ==============================================================
-        # ACT 1B: 工作台 + Excel/ERP 结构化导入建单 + 一键全局对外脱敏
-        # ==============================================================
-        print("  [ACT 1B] Dashboard + Excel/ERP structured import + live desensitize toggle", flush=True)
-        d.hud("ACT 1 · Excel/ERP 一键导入建单 & 全局脱敏", "告别手工抄单：Excel/CSV/ERP 结构化导入 · 全局一键脱敏")
-        d.sub('进入工作台：点击 <span class="hl">【+ 新建 ECR / 返单变更】</span>，演示从 Excel / ERP 导出表一键结构化建单。')
-        d.click_selector('a[href="#/"]', move_sec=0.55, hold_before=0.15, hold_after=1.0)
-        d.click_selector('[data-act="create"]', move_sec=0.55, hold_before=0.18, hold_after=0.9)
-
-        d.sub('无需人工逐项抄写纸质单，点击 <span class="hl-green">【导入 ERP 返单样表 (KT0469 V2.1)】</span> 或上传本地 Excel/CSV——')
-        d.spotlight(".import-bar", "支持上传 Excel/CSV 或一键导入 ERP 变更表，自动映射 YL-RD4-001 字段", "#0891b2")
-        d.wait(1.1)
-        d.clear_spot()
-        d.click_selector('[data-import-preset="erp-repeat"]', move_sec=0.5, hold_before=0.18, hold_after=1.1)
-        d.sub('18 项字段瞬间自动映射填充，并精准关联历史父单 <span class="hl">REAL-ECN-20261027-01 (V2.0 → V2.1)</span>，人工确认即可建单。')
-        d.wait(2.2)
-        d.click_selector('.modal-h [data-close]', move_sec=0.45, hold_before=0.12, hold_after=0.6)
-
-        d.sub('点击顶栏 <span class="hl-amber">【对外脱敏】</span> 开关，客户名称、料号、单价与签名瞬间自动掩码。')
-        d.click_selector("#desens", move_sec=0.55, hold_before=0.2, hold_after=1.0)
-        d.spotlight(".desens-banner", "对外脱敏已生效（desensitize=true）：三拓*** · 深圳山***有限公司", "#d97706")
-        d.wait(2.2)
-        d.clear_spot()
-        # Turn off desensitize for deep inspection
-        d.click_selector("#desens", move_sec=0.45, hold_before=0.1, hold_after=0.7)
-
-        # ==============================================================
-        # ACT 2: 懂样单（第二层可解释 AI）— 山泽纸箱 380 vs 370 防呆 & 人工复核
-        # ==============================================================
-        print("  [ACT 2] Carton AI validation (380 vs 370) + Copilot + Human Review", flush=True)
-        d.hud("ACT 2 · 懂样单（第二层可解释 AI）", "《山泽纸箱变更》：380 外尺寸 vs 370 制造尺寸防呆")
-        d.sub('点开真实样单 <span class="hl">《山泽纸箱变更》</span>，进入 AI 评估 Copilot，一键触发缺漏与图纸校验。')
-        d.click_selector('a[href="#/ecn/REAL-ECN-20261007-02"]', move_sec=0.5, hold_before=0.12, hold_after=0.9)
-        d.click_selector('[data-tab="ai"]', move_sec=0.45, hold_before=0.12, hold_after=0.7)
-        d.click_selector('[data-gen="validation"]', move_sec=0.5, hold_before=0.18, hold_after=1.0)
-
-        # Dynamically scroll to & spotlight the EXACT two killer warning cards (UNRECONCILED_STOCK + CARTON_DIMENSION_ATTRIBUTES)
-        d.sub('纸质单表头全空，AI 从刀模图补全 <span class="hl">深圳山泽基业</span>；更精准区分 <span class="hl-amber">第1页外尺寸 380mm ≠ 第4页制造尺寸 370mm</span>。')
+        print("  [ACT 1 · 1-2] 山泽纸箱 380/370 防呆 + 新旧料供求动态顺序 + 合格证库存三态", flush=True)
+        d.hud("第一幕 1-2 · 样单防呆与动态供求", "380外尺寸 ≠ 370制造尺寸 · 新旧料供求比对动态调整切换顺序")
+        d.click_selector('[data-tab="ai"]', move_sec=0.35, hold_before=0.08, hold_after=0.4)
+        d.click_selector('[data-gen="validation"]', move_sec=0.35, hold_before=0.1, hold_after=0.6)
+        d.sub('AI 精准区分 <span class="hl-amber">第1页外尺寸 380mm ≠ 第4页制造尺寸 370mm</span>，并比对新旧料供求动态排序，锁定首张适用工单。')
         d.spotlight_by_js(
             """() => {
                 const items = [...document.querySelectorAll('.warn-item')].filter(el =>
-                    el.textContent.includes('UNRECONCILED_STOCK') || el.textContent.includes('CARTON_DIMENSION_ATTRIBUTES')
+                    el.textContent.includes('CARTON_DIMENSION_ATTRIBUTES') || el.textContent.includes('UNRECONCILED_STOCK')
                 );
                 if (!items.length) return null;
                 const rects = items.map(el => el.getBoundingClientRect());
@@ -879,22 +829,36 @@ def record_live_demo() -> Path:
                 const y2 = Math.max(...rects.map(r => r.bottom));
                 return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
             }""",
-            "核心防呆：95未清点20查线边余料 + 第1页外尺寸 380mm ≠ 第4页制造尺寸 370mm",
+            "外尺寸 380 vs 制造尺寸 370 防呆 + 95未清点20线边核查",
             "#0891b2",
+            scroll_offset=180,
+        )
+        d.wait(1.0)
+        d.spotlight_by_js(
+            """() => {
+                const el = [...document.querySelectorAll('.callout')].find(c => c.textContent.includes('推荐策略'));
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return { x: r.left, y: r.top, w: r.width, h: r.height };
+            }""",
+            "新旧料供求分析：不足时自动先采新料再停旧料，并绑定首张适用工单",
+            "#2563eb",
             scroll_offset=200,
         )
-        d.wait(3.2)
+        d.wait(1.0)
         d.clear_spot()
 
-        # Human ACCEPT on validation — scroll directly to the decision bar
-        d.scroll_to_element('[data-decide="validation:ACCEPT"]', top_offset=460, duration=0.75)
-        d.sub('每项判断均披露置信度与条款引用，支持 <span class="hl-green">一键采纳 / 修改 / 驳回手写</span>——AI 只作参考，人掌最终决定权。')
-        d.click_selector('[data-decide="validation:ACCEPT"]', move_sec=0.5, hold_before=0.18, hold_after=1.1)
+        print("  [ACT 1 · 1-3] 禁用一键采纳 + 真人打字敲入“通过”完成清醒复核 + 四维 Copilot", flush=True)
+        d.hud("第一幕 1-3 · 责任在人（禁一键采纳）", "取消无脑一键采纳 · 须由员工在清醒状态下手工打字输入“通过”")
+        d.scroll_to_element('[data-decide="validation:MODIFY"]', top_offset=460, duration=0.45)
+        d.sub('界面 <span class="hl-red">已取消一键采纳</span>！小洪打开核对弹窗，必须手工键盘打出 <span class="hl-green">“通过”</span> 字样，确保清醒决策、责任在人。')
+        d.click_selector('[data-decide="validation:MODIFY"]', move_sec=0.35, hold_before=0.1, hold_after=0.45)
+        d.type_text('.modal textarea[name="opinion"]', "已核对原单刀模图与料号，复核通过", char_delay=0.032)
+        d.click_selector('.modal button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
 
-        # Generate Copilot & dynamically scroll straight to Panel 3 (copilot)
-        d.scroll_to_element('[data-gen="copilot"]', top_offset=260, duration=0.8)
-        d.click_selector('[data-gen="copilot"]', move_sec=0.5, hold_before=0.15, hold_after=1.1)
-        d.sub('四维风险 Copilot 量化纸箱涨价 <span class="hl-red">+13.59%</span>、1200 只在制潜在呆滞 <span class="hl-amber">¥5,916</span>，并匹配甬联现有 <span class="hl-green">破裂强度试验机</span>。')
+        d.scroll_to_element('[data-gen="copilot"]', top_offset=220, duration=0.45)
+        d.click_selector('[data-gen="copilot"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
+        d.sub('四维风险量化纸箱涨价 <span class="hl-red">+13.59%</span>、呆滞 <span class="hl-amber">¥5,916</span>，并匹配甬联现有 <span class="hl-green">破裂强度试验机</span>。')
         d.spotlight_by_js(
             """() => {
                 const btn = document.querySelector('[data-gen="copilot"]');
@@ -904,45 +868,25 @@ def record_live_demo() -> Path:
                 const r = grid.getBoundingClientRect();
                 return { x: r.left, y: r.top, w: r.width, h: r.height };
             }""",
-            "交期 · 成本（¥5,916 呆滞）· 质量（破裂强度试验机）· 齐套 四维量化",
+            "四维风险量化：交期 · 成本 · 破裂强度试验机 · 齐套",
             "#7c3aed",
-            scroll_offset=170,
+            scroll_offset=160,
         )
-        d.wait(3.2)
-        d.clear_spot()
-
-        # Quick peek at Certificate sample stock three-states — cleanly reset scroll to top!
-        d.hud("ACT 2 · 样单二《三拓增加合格证》", "存量三态精准区分：确认零库存 vs 原单留空待盘点")
-        d.sub('再看《三拓增加合格证》：四方库存严格区分 <span class="hl">确认零库存</span> 与 <span class="hl-amber">留空待盘点</span>，绝不把空白当 0 放行。')
-        d.click_selector('a[href="#/ecn/REAL-ECN-20261027-01"]', move_sec=0.5, hold_before=0.12, hold_after=0.9)
-        page.evaluate("window.scrollTo(0, 0)")
-        d.wait(0.35)
-        d.spotlight_by_js(
-            """() => {
-                const el = document.querySelector('#inv-form')?.closest('.card');
-                if (!el) return null;
-                const r = el.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 640) };
-            }""",
-            "成品填 0 = 确认零库存；半成品/仓库/采购留空 = 待盘点核实",
-            "#d97706",
-            scroll_offset=130,
-        )
-        d.wait(2.8)
+        d.wait(1.0)
         d.clear_spot()
 
         # ==============================================================
-        # ACT 3: 懂制度（驻场答疑）— 财务部末位会签 & 上游改价自动 EXPIRED
+        # 第二幕（3×3 之第 2 组）：部门差异化权限界面与开放规则 1、2
         # ==============================================================
-        print("  [ACT 3] Finance serial lock + upstream price change -> EXPIRED", flush=True)
-        d.hud("ACT 3 · 懂制度（驻场最新答疑）", "财务部末位会签硬约束 · 上游改价自动 EXPIRED 重算")
-        d.sub('顶栏切换为 <span class="hl">财务部 · 孙光阳</span>，实测驻场最新答疑的【财务末位会签】硬约束。')
-        d.switch_role(6)  # 财务部-孙光阳
-
+        print("  [ACT 2 · 2-1] 切换小任/小孙展示部门专属界面 + 财务末位会签锁", flush=True)
+        d.hud("第二幕 2-1 · 部门权限差异界面", "不同部门登录看到不同待办、专属按钮与专属表单 · 财务末位锁")
+        d.sub('切换角色到 <span class="hl">采购部 · 小任</span>，仅采购行亮起操作按钮；再切到 <span class="hl">财务部 · 小孙</span>，界面与权限随即隔离变化。')
         page.goto(f"{BASE_URL}/#/ecn/DEMO-FINANCE-SERIAL/review", wait_until="networkidle")
         page.evaluate("window.scrollTo(0, 0)")
+        d.switch_role(3)  # 采购部·小任
         d.wait(0.8)
-        d.sub('前序 6 个必审部门还有 1 个未签完：财务部被后端锁定 <span class="hl-amber">前序 5/6 已完成</span>，无法提前同步会签。')
+        d.switch_role(6)  # 财务部·小孙
+        d.sub('前序 6 个必审还有 1 个未签完：财务部被后端锁定 <span class="hl-amber">前序 5/6 已完成</span>，无法提前同步会签。')
         d.spotlight_by_js(
             """() => {
                 const row = [...document.querySelectorAll('table.tbl tbody tr')].find(tr => tr.textContent.includes('财务部'));
@@ -950,116 +894,161 @@ def record_live_demo() -> Path:
                 const r = row.getBoundingClientRect();
                 return { x: r.left, y: r.top, w: r.width, h: r.height };
             }""",
-            "末位核算节点锁定：前序必审部门未全部通过，财务不能提前签核",
+            "财务末位核算节点锁：前序未全部通过前不可点同意",
             "#ea580c",
-            scroll_offset=360,
+            scroll_offset=340,
         )
-        d.wait(2.8)
+        d.wait(1.0)
         d.clear_spot()
 
-        # Submit REAL-ECN-20261007-02, Finance signs, then Purchasing updates price -> EXPIRED!
-        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/submit", actor="洪佳萍", dept="业务部")
-        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/reviews/财务部", {"approved": True, "opinion": "按5.60元核算通过", "details": {"cost_satisfied": True}}, actor="孙光阳", dept="财务部")
+        print("  [ACT 2 · 2-2] 采购改价触发财务 EXPIRED + 工程小陈否决退回与商务局部重审", flush=True)
+        d.hud("第二幕 2-2 · 改价失效与局部重审", "采购重报价 → 财务 EXPIRED 重算 · 非销售否决退回抄送 · 局部定向重审")
+        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/submit", actor="小洪", dept="业务部")
+        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/reviews/财务部", {"approved": True, "opinion": "按5.60元核算通过", "details": {"cost_satisfied": True}}, actor="小孙", dept="财务部")
         api_call(
             "POST",
             "/api/ecns/REAL-ECN-20261007-02/reviews/采购部",
             {"approved": True, "opinion": "三松包装二次议价更新为 5.75 元/只", "details": {"material_status": "材料重新报价", "original_price": 4.93, "current_price": 5.75}},
-            actor="任巧利",
+            actor="小任",
             dept="采购部",
         )
         page.goto(f"{BASE_URL}/#/ecn/REAL-ECN-20261007-02/review", wait_until="networkidle")
         page.evaluate("window.scrollTo(0, 0)")
-        d.wait(0.8)
-        d.sub('即便财务已签核，一旦上游采购部任巧利调整报价为 <span class="hl-red">¥5.75</span>，财务意见自动变 <span class="hl-amber">EXPIRED</span> 强制重算。')
+        d.wait(0.45)
+        d.sub('一旦采购小任改价为 <span class="hl-red">¥5.75</span>，财务已签意见自动变 <span class="hl-amber">EXPIRED</span> 强制重算！')
         d.spotlight_by_js(
             """() => {
                 const row = [...document.querySelectorAll('table.tbl tbody tr')].find(tr => tr.textContent.includes('财务部'));
-                const log = document.querySelector('.review-log');
-                const els = [row, log].filter(Boolean);
-                if (!els.length) return null;
-                const rects = els.map(el => el.getBoundingClientRect());
-                const x1 = Math.min(...rects.map(r => r.left));
-                const y1 = Math.min(...rects.map(r => r.top));
-                const x2 = Math.max(...rects.map(r => r.right));
-                const y2 = Math.max(...rects.map(r => r.bottom));
-                return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+                if (!row) return null;
+                const r = row.getBoundingClientRect();
+                return { x: r.left, y: r.top, w: r.width, h: r.height };
             }""",
-            "上游改价联动触发：财务部孙光阳已签意见自动失效 EXPIRED，留痕可查",
+            "上游改价自动触发财务 EXPIRED 失效并留痕",
             "#ea580c",
             scroll_offset=340,
         )
-        d.wait(3.0)
+        d.wait(1.0)
         d.clear_spot()
 
-        # ==============================================================
-        # ACT 3B: 非销售发起退回抄送 + 开放规则 1 (Diff 重审)
-        # ==============================================================
-        print("  [ACT 3B] Non-sales veto return + Rule 1 targeted diff", flush=True)
-        d.hud("ACT 3 · 一票否决与三条开放规则", "工程部发起否决退回并抄送业务部 · 商务修改走局部定向重审")
         page.goto(f"{BASE_URL}/#/ecn/DEMO-ENG-VETO-R1/rules", wait_until="networkidle")
-        d.wait(0.8)
-        d.sub('若工程部陈学文发起且涉客，一票否决后 <span class="hl-red">退回原发起人并自动抄送业务部</span>。')
-        d.wait(1.6)
-        d.sub('开放规则 1 差分引擎：将费用承担改为【客户承担】并点击 <span class="hl">【预览 Diff】</span>——')
-        # Live select cost_bearer = 客户承担 and click preview!
-        d.click_selector('#resub select[name="cost_bearer"]', move_sec=0.45, hold_before=0.1, hold_after=0.15)
+        page.evaluate("window.scrollTo(0, 0)")
+        d.wait(0.45)
+        d.sub('工程小陈发起涉客单被否决后，退回小陈并抄送业务；仅改商务条款触发 <span class="hl-amber">局部定向重审 (TARGETED)</span>。')
+        d.click_selector('#resub select[name="cost_bearer"]', move_sec=0.35, hold_before=0.08, hold_after=0.1)
         page.select_option('#resub select[name="cost_bearer"]', "客户承担")
-        d.wait(0.25)
-        d.click_selector('[data-act="r1-preview"]', move_sec=0.45, hold_before=0.15, hold_after=0.9)
-        d.smooth_scroll(260, duration=0.6)
-        d.sub('系统自动判定为 <span class="hl-amber">局部定向重审 (TARGETED)</span>：仅重置业务部与财务部，保留工程与生产已过意见。')
-        d.spotlight("#r1-result", "仅改商务条款 → 局部重审；动技术规格 → 自动全量重审", "#d97706")
-        d.wait(2.8)
+        d.click_selector('[data-act="r1-preview"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
+        d.spotlight("#r1-result", "仅重置业务与财务部，保留工程与生产已过意见", "#d97706")
+        d.wait(1.0)
+        d.clear_spot()
+
+        print("  [ACT 2 · 2-3] 三种业务时钟 + SLA 升级到对应的变更总负责人", flush=True)
+        d.hud("第二幕 2-3 · 三段时钟与精准升级", "旧料自然消耗期不计逾期 · SLA 超时精准上升到变更总负责人")
+        page.goto(f"{BASE_URL}/#/ecn/DEMO-FINANCE-SERIAL/rules", wait_until="networkidle")
+        page.evaluate("window.scrollTo(0, 0)")
+        d.wait(0.45)
+        d.scroll_to_element('#sla-form', top_offset=420, duration=0.45)
+        d.type_text('#sla-form input[name="hours"]', "50", char_delay=0.04)
+        d.click_selector('#sla-form button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
+        d.sub('系统严格区分审批、旧料消耗与执行时钟；超时二倍后，精准升级至 <span class="hl">对应的变更总负责人</span>，而非盲目推给副总。')
+        d.spotlight_by_js(
+            """() => {
+                const sec = [...document.querySelectorAll('section.card')].find(s => s.textContent.includes('规则 2'));
+                if (!sec) return null;
+                const r = sec.getBoundingClientRect();
+                return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 440) };
+            }""",
+            "三段时钟分离 + 升级到变更总负责人（对应业务线负责人）",
+            "#0891b2",
+            scroll_offset=120,
+        )
+        d.wait(1.1)
         d.clear_spot()
 
         # ==============================================================
-        # ACT 4: +10 分延伸闭环 — BOM 传导 -> 齐套 -> 罗森泰产线重排
+        # 第三幕（3×3 之第 3 组）：三个 100% 门禁、+10 分排产沙盘与打字提问 NLQ
         # ==============================================================
-        print("  [ACT 4] Supply chain BOM + Kitting + Rosendahl MES Reschedule", flush=True)
-        d.hud("ACT 4 · +10 分创新延伸闭环", "BOM 双向传导 → 工单齐套校验 → 甬联罗森泰/高登产线重排")
-        d.sub('切到 <span class="hl">计划部 · 何巧玲</span>，进入供应链与 MES 排产沙盘：沿山泽纸箱 BOM 双向追溯供应商与受影响工单。')
-        d.switch_role(2)  # 计划部-何巧玲
-        d.click_selector('a[href="#/supply"]', move_sec=0.5, hold_before=0.15, hold_after=1.2)
+        print("  [ACT 3 · 3-1] 品质部小王专属结案门禁：红灯拦截 → 凭证核平 → 绿灯归档 + 红章单", flush=True)
+        d.hud("第三幕 3-1 · 三个 100% 结案门禁", "错用旧图 DWG-A 与报废差 4 只硬阻断 → 补齐凭证绿灯归档")
+        page.goto(f"{BASE_URL}/#/ecn/DEMO-ECN-CARTON-EXECUTION/exec", wait_until="networkidle")
+        page.evaluate("window.scrollTo(0, 0)")
+        d.switch_role(5)  # 品质部·小王
+        d.sub('切到 <span class="hl">品质部 · 小王</span> 专属界面，点击尝试结案——首单错用 <span class="hl-red">DWG-A</span> 且批废 10 只差 4 只，瞬间红灯阻断！')
+        d.click_selector('[data-act="close-exec"]', move_sec=0.35, hold_before=0.1, hold_after=0.6)
+        d.spotlight(".gates", "铁证阻断：错用 DWG-A + 批废 10 只仅过账 6 只差 4 只", "#e11d48")
+        d.wait(1.0)
+        d.clear_spot()
+
+        # Rectify via API: Warehouse 小苏 finishes remaining 4, Production 小胡 switches to DWG-B, Quality 小王 resolves
+        api_call(
+            "PUT",
+            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/dispositions/material_warehouse.stock_qty",
+            {"status": "DISPOSED_COMPLETED", "completed_qty": 10, "voucher_no": "DEMO-SCRAP-010"},
+            actor="小苏",
+            dept="仓库",
+        )
+        api_call(
+            "POST",
+            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/signoffs/生产",
+            {
+                "execution_feedback": "已纠正换版，首张工单按新版图稿 DWG-B 生产",
+                "execution_evidence": {"work_order": "DEMO-WO-001", "actual_version": "DWG-B", "voucher_no": "FIRST-ARTICLE-001"},
+            },
+            actor="小胡",
+            dept="生产部",
+        )
+        _, demo_data = api_call("GET", "/api/ecns/DEMO-ECN-CARTON-EXECUTION")
+        for issue_id, issue in (demo_data.get("issues") or {}).items():
+            if issue.get("status") != "RESOLVED":
+                api_call(
+                    "POST",
+                    f"/api/ecns/DEMO-ECN-CARTON-EXECUTION/issues/{issue_id}/resolve",
+                    {"resolution": "品质部小王现场复核首检 FIRST-ARTICLE-001 合格，确认切换 DWG-B"},
+                    actor="小王",
+                    dept="品质部",
+                )
+        api_call("POST", "/api/ecns/DEMO-ECN-CARTON-EXECUTION/effective", {"condition_value": "DEMO-WO-001"}, actor="小何", dept="计划部")
+
+        d.click_selector('[data-act="reload"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
+        d.sub('补齐 4 只过账凭证与 <span class="hl-green">DWG-B</span> 首检后三门禁全绿！点击结案，弹出 <span class="hl">标准电子签章单</span>。')
+        d.click_selector('[data-act="close-exec"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
+        d.click_selector('[data-act="print-form"]', move_sec=0.35, hold_before=0.08, hold_after=0.7)
+        d.spotlight("#yl-printable-sheet", "《YL-RD4-001 A》受控电子签章归档单 · 彻底取代纸质跑签", "#16a34a")
+        d.wait(1.0)
+        d.clear_spot()
+        d.click_selector('.modal-h [data-close]', move_sec=0.35, hold_before=0.08, hold_after=0.3)
+
+        print("  [ACT 3 · 3-2] 计划部小何专属 +10 分延伸闭环：BOM 传导 → 齐套 → 罗森泰产线重排", flush=True)
+        d.hud("第三幕 3-2 · +10 分延伸闭环", "计划部·小何专属沙盘：BOM 双向传导 → 工单齐套 → 罗森泰/高登重排与回退")
+        d.switch_role(2)  # 计划部·小何
+        d.click_selector('a[href="#/supply"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
+        d.sub('切到 <span class="hl">计划部 · 小何</span>，沿山泽纸箱 BOM 向上查三松包装 PO、向下穿到交付批次并重算齐套率。')
         d.spotlight(".graph-wrap", "三松包装 → BOX-SZ-380 → 成品 YL-CAT6-SZ380 → 客户交付批次", "#2563eb")
-        d.wait(2.2)
+        d.wait(1.0)
         d.clear_spot()
-
-        d.smooth_scroll(640, duration=0.8)
-        d.sub('实时核算受影响工单齐套率，点击 <span class="hl">【模拟变更重排】</span> 触发甬联真实产线排程重算。')
-        d.click_selector('[data-sb="simulate"]', move_sec=0.55, hold_before=0.18, hold_after=1.2)
-        d.smooth_scroll(960, duration=0.8)
-        d.sub('直观对比 <span class="hl">进口罗森泰串联机、高登成缆机</span> 负荷变化与换线成本，支持计划部一键确认或回退。')
+        d.smooth_scroll(620, duration=0.45)
+        d.click_selector('[data-sb="simulate"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
+        d.smooth_scroll(940, duration=0.45)
+        d.sub('联动 <span class="hl">进口罗森泰串联机、高登成缆机</span> 重算延期单与换线成本，计划部可一键确认或回退。')
         d.spotlight(".gantt", "甬联真实产线甘特图（虚线=重排前，实色=重排后）", "#2563eb")
-        d.wait(3.0)
+        d.wait(1.1)
         d.clear_spot()
 
-        # ==============================================================
-        # ACT 4B: 第三层追溯 + NLQ 自然语言问答 + 八条验收准则 OPA 403 实测
-        # ==============================================================
-        print("  [ACT 4B] Traceability + NLQ + Acceptance OPA 403", flush=True)
-        d.hud("ACT 4 · 第三层追溯与自然语言问答", "KT0469 返单演进树 · NLQ 秒级查历史与风险")
-        d.sub('点击 <span class="hl">版本追溯树</span>：KT0469 从 V1.0 到 V2.0 一目了然，换业务员也能精准还原上次实际交付版。')
-        d.click_selector('a[href="#/trace"]', move_sec=0.5, hold_before=0.12, hold_after=1.5)
-        d.spotlight(".vtree", "KT0469 版本血缘：V1.0 → V1.1 → V2.0（同单重提自动去重）", "#0891b2")
-        d.wait(2.2)
-        d.clear_spot()
+        print("  [ACT 3 · 3-3] 真人键盘打字提问 NLQ 自然语言助手 + 八条验收准则 OPA 403 实测", flush=True)
+        d.hud("第三幕 3-3 · 打字提问 NLQ & OPA 403", "手打自然语言查版本历史 · 现场实测 AI 结案 HTTP 403 拦截")
+        d.click_selector('a[href="#/nlq"]', move_sec=0.35, hold_before=0.08, hold_after=0.45)
+        d.sub('进入自然语言问答，直接键盘输入：<span class="hl">查一下KT0469近半年改过几次、改了什么</span>，秒级出答案与引用单据！')
+        d.type_text('#ask input[name="q"]', "查一下KT0469近半年改过几次、改了什么", char_delay=0.03)
+        d.click_selector('#ask button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=1.0)
 
-        d.sub('进入 <span class="hl">NLQ 智能问答</span>，点击高频问题，秒级输出变更次数、涨价风险与原始引用单据。')
-        d.click_selector('a[href="#/nlq"]', move_sec=0.5, hold_before=0.12, hold_after=0.8)
-        d.click_selector('[data-q]', move_sec=0.5, hold_before=0.15, hold_after=1.2)
-        d.click_selector('[data-q]:nth-of-type(2)', move_sec=0.5, hold_before=0.15, hold_after=1.8)
-
-        d.hud("ACT 4 · 终极定心丸（八条验收准则）", "对标 Teradyne / 航盛电子 / ERPNext / OPA · 实测 403 拦截")
-        d.sub('最后打开 <span class="hl-green">【验收准则 / 案例对标】</span>，点击 <span class="hl-red">【验证 AI 结案拦截】</span> 现场实测 OPA 权限红线。')
-        d.click_selector('a[href="#/acceptance"]', move_sec=0.5, hold_before=0.15, hold_after=1.0)
-        d.click_selector('[data-act="probe"]', move_sec=0.55, hold_before=0.18, hold_after=1.6)
-        d.sub('后端直接返回 <span class="hl-green">HTTP 403 并写入安全审计</span>，八条固定准则全绿灯，四大标杆案例证据可查。')
-        d.smooth_scroll(680, duration=0.9)
-        d.wait(2.6)
+        d.click_selector('a[href="#/acceptance"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
+        d.sub('最后实测 <span class="hl-red">【验证 AI 结案拦截】</span>：服务端返回 <span class="hl-green">HTTP 403</span> 并写入安全审计，八条准则全绿灯！')
+        d.click_selector('[data-act="probe"]', move_sec=0.35, hold_before=0.08, hold_after=0.9)
+        d.smooth_scroll(620, duration=0.45)
+        d.wait(1.0)
         d.clear_spot()
         d.sub("")
         d.hud("", "")
-        d.wait(0.4)
+        d.wait(0.35)
 
         video_path = Path(page.video.path())
         total_elapsed = d.elapsed()
