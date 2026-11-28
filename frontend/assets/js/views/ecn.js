@@ -676,10 +676,10 @@ export function openOfficialFormModal(ecn) {
   const reviews = ecn.feasibility_reviews || {};
   const fa = ecn.final_approval || {};
   const rel = ecn.ecn_release || {};
-  const signoffs = ecn.signoffs || {};
+  const signoffs = rel.department_signoffs || ecn.signoffs || {};
   const disps = Object.values(ecn.dispositions || {});
   const triggerText = triggerLabel(ecn.change_trigger);
-  const allTriggers = ['客户要求', '设计更改', '市场需求', '试产异常', '安规认证', '其他'];
+  const allTriggers = ['客户要求', '试产异常', '量产品质异常', '安规法规'];
   const allTypes = ['规格', '工艺', '物料', '标贴', '包装'];
   const stampFor = (r, dept) => {
     if (!r || !r.required) return html`<span class="e-stamp waived">免审节点</span>`;
@@ -692,7 +692,7 @@ export function openOfficialFormModal(ecn) {
     const st = inv[group]?.quantity_states?.[field];
     if (st === 'CONFIRMED_ZERO') return html`<span class="s-tag zero">确认零库存</span>`;
     if (st === 'PENDING_CHECK') return html`<span class="s-tag pending">留空待盘点</span>`;
-    if (st === 'HAS_STOCK' || Number(inv[group]?.[field]) > 0) return html`<span class="s-tag has">有存量</span>`;
+    if (st === 'HAS_STOCK' || st === 'RECORDED' || Number(inv[group]?.[field]) > 0) return html`<span class="s-tag has">有存量</span>`;
     return '';
   };
 
@@ -784,7 +784,7 @@ export function openOfficialFormModal(ecn) {
               <th width="18%">盘点维度（责任部门）</th>
               <th width="28%">库存数量 / 状态</th>
               <th width="28%">在制 / 在途明细</th>
-              <th width="26%">备注 / 供应商 / 盘点人</th>
+              <th width="26%">备注 / 物料 / 担当</th>
             </tr>
           </thead>
           <tbody>
@@ -792,25 +792,25 @@ export function openOfficialFormModal(ecn) {
               <td><b>成品（业务部）</b></td>
               <td>库存：<b class="mono">${fmtNum(inv.finished_goods_sales?.stock_qty)}</b> ${stockTag('finished_goods_sales', 'stock_qty')}</td>
               <td>在制：<b class="mono">${display(inv.finished_goods_sales?.wip_qty_detail ?? inv.finished_goods_sales?.wip_qty_total)}</b> ${stockTag('finished_goods_sales', 'wip_qty_total')}</td>
-              <td>${display(inv.finished_goods_sales?.stock_note)} · ${display(inv.finished_goods_sales?.query_actor)}</td>
+              <td>${display(inv.finished_goods_sales?.stock_note)} · 担当：${display(inv.finished_goods_sales?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>半成品（计划部）</b></td>
-              <td>品名：<span class="mono">${display(inv.semi_finished_planning?.item_name)}</span></td>
-              <td>数量：<b class="mono">${fmtNum(inv.semi_finished_planning?.qty)}</b> ${stockTag('semi_finished_planning', 'qty')}</td>
-              <td>盘点人：${display(inv.semi_finished_planning?.query_actor)}</td>
+              <td>库存：<b class="mono">${fmtNum(inv.semi_finished_pmc?.stock_qty)}</b> ${stockTag('semi_finished_pmc', 'stock_qty')}</td>
+              <td>在制：<b class="mono">${fmtNum(inv.semi_finished_pmc?.wip_qty)}</b> ${stockTag('semi_finished_pmc', 'wip_qty')}</td>
+              <td>担当：${display(inv.semi_finished_pmc?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>材料（仓库）</b></td>
               <td>材料：<span class="mono">${display(inv.material_warehouse?.material_name)}</span></td>
               <td>现存：<b class="mono">${fmtNum(inv.material_warehouse?.stock_qty)}</b> ${stockTag('material_warehouse', 'stock_qty')}</td>
-              <td>盘点人：${display(inv.material_warehouse?.query_actor)}</td>
+              <td>担当：${display(inv.material_warehouse?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>材料（采购部）</b></td>
               <td>在途：<b class="mono">${fmtNum(inv.material_purchasing?.in_transit_qty)}</b> ${stockTag('material_purchasing', 'in_transit_qty')}</td>
               <td>已下单在制：<b class="mono">${fmtNum(inv.material_purchasing?.ordered_wip_qty)}</b> ${stockTag('material_purchasing', 'ordered_wip_qty')}</td>
-              <td>供应商：${display(inv.material_purchasing?.supplier)} · ${display(inv.material_purchasing?.query_actor)}</td>
+              <td>${display(inv.material_purchasing?.material_name || inv.material_purchasing?.ordered_note)} · 担当：${display(inv.material_purchasing?.pic_name)}</td>
             </tr>
           </tbody>
         </table>
@@ -844,20 +844,20 @@ export function openOfficialFormModal(ecn) {
             <tr>
               <th width="14%">副总最终核准</th>
               <td width="36%">
-                决定：<b>${DECISIONS[fa.decision] || '待核准'}</b>
+                决定：<b>${fa.decision || '待核准'}</b>
                 ${fa.execution_mode ? ` · 执行方式：${fa.execution_mode}` : ''}
                 ${fa.cost_borne_by_company != null ? ` · 公司承担费用：${fa.cost_borne_by_company ? '是' : '否'}` : ''}
               </td>
               <th width="14%">副总电子签章</th>
               <td width="36%">
-                ${fa.decision ? html`<span class="e-stamp ${fa.decision === 'APPROVE' ? 'approved' : 'rejected'}">${DECISIONS[fa.decision]}<small>${fa.approver || '方总'} · ${fmtDate(fa.approved_at)}</small></span>` : html`<span class="e-stamp pending">待副总核准</span>`}
+                ${fa.decision ? html`<span class="e-stamp ${fa.decision === '同意变更' ? 'approved' : 'rejected'}">${fa.decision}<small>${fa.approver || '方总'} · ${fmtDate(fa.approved_at)}</small></span>` : html`<span class="e-stamp pending">待副总核准</span>`}
               </td>
             </tr>
             <tr>
               <th>开发部发行</th>
               <td>
                 变更文件：${RELEASE_DOCS.map((d) => html`<span class="yl-chk ${(rel.documents_to_change || []).includes(d) ? 'on' : ''}">${(rel.documents_to_change || []).includes(d) ? '☑' : '☐'} ${d}</span>`)}
-                <div class="tiny mt4">受控图纸版本：<b class="mono">${display(rel.approved_drawing_version)}</b></div>
+                <div class="tiny mt4">受控图纸版本：<b class="mono">${display(rel.approved_drawing_version || ecn.product_version || ecn.version)}</b></div>
               </td>
               <th>开发部三级签章</th>
               <td>
@@ -885,14 +885,14 @@ export function openOfficialFormModal(ecn) {
               const disp = disps[idx];
               return html`<tr>
                 <td><b>${unit}</b>（${SIGNOFF_DEPT[unit] || unit}）</td>
-                <td>${s.signer ? html`<span class="c-green">✔ ${s.signer}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
+                <td>${s.signed ? html`<span class="c-green">✔ ${s.signer || '已签收'}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
                 <td>
                   ${display(s.execution_feedback)}
                   ${ev ? html`<div class="tiny mono mt4">工单 <b>${ev.work_order}</b> · 实产图号 <b>${ev.actual_version}</b> · 凭证 <b>${ev.voucher_no}</b></div>` : ''}
                 </td>
                 <td>
                   ${disp ? html`<div><b>${fieldLabel(disp.item_id)}</b>（${disp.method || '待定'} · ${DISPOSITION_STATES[disp.status] || disp.status}）</div>
-                    <div class="tiny mono">已批 ${fmtNum(disp.approved_qty ?? disp.quantity)} / 已完 ${fmtNum(disp.completed_qty)} / 差额 <b>${fmtNum(disp.remaining_qty)}</b> · 凭证 <b>${display(disp.voucher_no)}</b></div>` : html`<span class="dim tiny">—</span>`}
+                    <div class="tiny mono">已批 ${fmtNum(disp.approved_qty ?? disp.quantity)} / 已完 ${fmtNum(disp.completed_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? disp.quantity : 0))} / 差额 <b>${fmtNum(disp.remaining_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? 0 : disp.quantity))}</b> · 凭证 <b>${display(disp.voucher_no || Object.keys(disp.vouchers || {}).join(', '))}</b></div>` : html`<span class="dim tiny">—</span>`}
                 </td>
               </tr>`;
             })}
@@ -900,8 +900,8 @@ export function openOfficialFormModal(ecn) {
         </table>
 
         <div class="yl-foot">
-          <span><b>电子防伪溯源：</b>全程 append-only 审计留痕 · 首单生效时间：${fmtTime(ecn.effective_condition?.actual_at)}</span>
-          <span><b>品质结案人：</b>${display(ecn.closed_by)} · <b>结案时间：</b>${fmtTime(ecn.closed_at)}</span>
+          <span><b>电子防伪溯源：</b>全程 append-only 审计留痕 · 首单生效时间：${fmtTime(fa.actual_effective_at)}</span>
+          <span><b>单据状态：</b>${STATES[ecn.status]?.label || ecn.status} · <b>结案时间：</b>${fmtTime(ecn.closed_at)}</span>
         </div>
       </div>`,
     onMount: (form) => {

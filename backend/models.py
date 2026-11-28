@@ -25,7 +25,7 @@ ChangeTrigger = Literal[
     "客户要求", "试产异常", "量产品质异常", "安规法规",
     "CUSTOMER_REQ", "TRIAL_ISSUE", "MASS_PROD_ISSUE", "REGULATION_REQ",
 ]
-DispositionMethod = Literal["改作它用", "闲置", "搁置", "报废", "返工"]
+DispositionMethod = Literal["改作它用", "改作他用", "闲置", "搁置", "报废", "返工"]
 Decision = Literal["同意变更", "不同意判退", "与客户沟通后再通知变更"]
 Quantity = Annotated[int, Field(ge=0)]
 DispositionStatus = Literal["PENDING", "ISOLATED", "PARTIAL_DISPOSED", "DISPOSED_COMPLETED"]
