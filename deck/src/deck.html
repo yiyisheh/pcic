@@ -87,10 +87,10 @@
 #s07 .ver .vn { font-family: var(--mono); font-size: 36px; font-weight: 700; }
 
 /* 08 AI */
-#s08 .wrap { display: grid; grid-template-columns: 820px 1fr; gap: 48px; }
+#s08 .wrap { display: grid; grid-template-columns: 760px 1fr; gap: 48px; }
 #s08 .sug .row3 { display: grid; grid-template-columns: 150px 1fr; padding: 14px 0; border-top: 1px solid #c3d3ea; }
 #s08 .sug .row3 .h3 { font-size: 24px; }
-#s08 .perm td, #s08 .perm th { padding-top: 10px; padding-bottom: 10px; }
+#s08 .perm td, #s08 .perm th { padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
 #s08 .deny { color: var(--risk); font-weight: 700; }
 #s08 .log { margin-top: 22px; font-family: var(--mono); font-size: 22px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--risk); padding: 12px 18px; white-space: nowrap; }
 
@@ -193,7 +193,7 @@
         <div class="num">01</div>
         <div class="h2" style="margin-top:6px">谁来办</div>
         <div class="q">负责人能看到下一步由谁办、已经等了多久</div>
-        <div class="do">每张单按岗位生成待办；到时限前提醒，超时<span class="key">升级到主管、PMC，再到副总</span></div>
+        <div class="do">每张单按岗位生成待办；到时限前提醒，超时<span class="key">升级到主管、PMC 与对应负责人</span></div>
         <div class="ev">凭证：待办、提醒与升级记录</div>
       </div>
       <div class="card">
@@ -242,7 +242,7 @@
   <div class="body">
     <div class="grid">
       <div class="hdr">管理诉求</div>
-      <div class="step">申请<small>各部门可发起</small><small>以销售为主</small></div><div class="step">评估<small>七部门会签</small></div><div class="step">核准<small>副总经理</small></div>
+      <div class="step">申请<small>各部门可发起</small><small>以销售为主</small></div><div class="step">评估<small>七部门会签</small></div><div class="step">核准<small>变更总负责人</small></div>
       <div class="step">发布<small>工程 / 开发部</small></div><div class="step">执行<small>通知部门</small></div><div class="step">归档<small>品质</small></div>
       <div class="hdr" style="padding-left:28px">验收证据</div>
     </div>
@@ -269,7 +269,7 @@
     <div class="cols">
       <div>
         <div class="code">APPROVAL_WAIT</div>
-        <div>时限 24 小时（急件 4 小时）。用掉 75% 时提醒；超时升级部门主管与 PMC，超 2 倍升级副总；不在岗可实名代办。</div>
+        <div>时限 24 小时（急件 4 小时）。用掉 75% 时提醒；超时升级部门主管与 PMC，超 2 倍升级对应人类总负责人；不在岗可实名代办。</div>
         <div class="who">当前责任：未会签的必审部门，财务排在最后</div>
       </div>
       <div>
@@ -289,7 +289,7 @@
         <div>演示单：切换条件达成已 48 小时，超出 24 小时时限，系统判定<span class="risk">执行逾期</span>，并提示首张工单错用旧图。</div>
       </div>
       <div class="row" style="width:520px;border:2px solid var(--risk);padding:22px 26px;align-items:center;gap:18px;align-self:center">
-        <span class="tag risk">待补充</span><span class="small">企业认可的时限与升级对象。当前按 24 小时、急件 4 小时演示</span>
+        <span class="tag risk">待补充</span><span class="small">企业认可的时限与升级负责人对应表。当前按 24 小时、急件 4 小时演示</span>
       </div>
     </div>
   </div>
@@ -303,9 +303,9 @@
       <div class="ln">工程</div>
       <div class="cell"><div class="box"><b>发布 ECN</b>核准图稿 DWG-B</div></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
       <div class="ln">采购</div>
-      <div class="cell"></div><div class="cell"><div class="box"><b>① 停止补购旧料</b>凭证：旧料未交采购单处置记录</div></div><div class="cell"><div class="box"><b>② 开始采购新料</b>凭证：新版规格及首张新料采购单</div></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell"><div class="box"><b>① 停止补购旧料</b>凭证：未交采购单处置<div class="small muted">供求不足时倒置为先采新料</div></div></div><div class="cell"><div class="box"><b>② 开始采购新料</b>凭证：新版规格及首张新料采购单</div></div><div class="cell"></div>
       <div class="ln">生产</div>
-      <div class="cell"></div><div class="cell"></div><div class="cell"><div class="box kb"><b class="key">③ 首张适用工单领用新料</b>工单号、实用图稿、发料凭证</div></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"><div class="box kb"><b class="key">③ 首张适用工单领用新料</b>达切换条件首单 · 图稿/发料凭证</div></div><div class="cell"></div>
       <div class="ln">品质</div>
       <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"><div class="box"><b>核对图稿与首检凭证</b>版本不符即生成错版异常</div></div>
     </div>
@@ -331,9 +331,9 @@
           <div class="v now"><div class="vn" style="color:var(--title)">V1.1</div><div class="small muted mono">2026-10-07 · REAL-ECN-20261007-02</div><div>印刷与纸板强度变更，<b>外尺寸不变</b></div></div>
         </div>
         <div class="card" style="padding:20px 24px;margin-top:6px">
-          <div class="small">每一版都挂着：改前改后、适用订单或批次、核准与实际生效时间。返单时先看<b>上一版实际交付</b>，不是最近一次申请。</div>
+          <div class="small">支持 Excel/ERP 导出导入，分栏留存<b>原单快照、AI 参考与人工生效值</b>。返单强校验原品号与基线版本、防死环，兼容存量老品首次无父单及派生子型号。</div>
         </div>
-        <div class="small muted" style="margin-top:16px">也可以直接问：“这个料号近半年改过几次，改了什么？”</div>
+        <div class="small muted" style="margin-top:16px">支持手打自然语言提问：“查一下KT0469近半年改过几次、改了什么”</div>
       </div>
       <div>
         <table class="tbl">
@@ -361,26 +361,26 @@
           <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="h2">大模型建议 · 合格证变更单</div><span class="tag blue">草稿，待岗位确认</span></div>
           <div class="row3"><div class="h3">发现什么</div><div>库存查询栏有 5 处空白，标为<b>待盘点核实</b>，不按 0 计入<div class="small muted">半成品在制、半成品库存、仓库库存、采购在途、已下单在制</div></div></div>
           <div class="row3"><div class="h3">依据在哪</div><div>原单库存查询栏：只有写明“0”才算零库存</div></div>
-          <div class="row3"><div class="h3">谁来确认</div><div>计划、仓库、采购填写实数；业务人员可<b>采纳、修改或驳回</b>，原建议与最终意见同时留痕。</div></div>
+          <div class="row3"><div class="h3">谁来确认</div><div>已取消无脑“一键采纳”，建议不自动预填；岗位在专属界面核对后<b>手工输入“通过”</b>及依据，原单与最终决定同时留痕。</div></div>
         </div>
         <div class="log"><span class="muted">2026-11-27 18:54:03Z</span>　AI-Copilot · 自称品质部<br><span class="risk">AI_ACTION_DENIED</span>　POST …/reviews/{department}</div>
-        <div class="small muted" style="margin-top:8px">审计记录（本地快照复跑，已脱敏）：AI 冒用品质部身份提交会签，被拒绝，单据未改变。</div>
+        <div class="small muted" style="margin-top:8px">按部门权限隔离界面（小洪/小陈/小任/小孙/小王各见其责）；AI 越权提交一律被服务端 403 拒绝。</div>
       </div>
       <div>
         <div class="row" style="align-items:flex-end;gap:20px">
           <div class="big" style="font-size:150px">22</div>
           <div style="padding-bottom:12px"><b>个人工动作接口</b>，统一在服务端校验身份。<br>能力边界写在权限里，<b>不靠提示语约束</b>。</div>
         </div>
-        <table class="tbl perm" style="margin-top:18px">
-          <tr><th>动作</th><th style="width:170px">大模型</th><th style="width:250px">由谁办理</th></tr>
-          <tr><td>生成评估草稿、校验缺漏</td><td><b>允许</b></td><td>岗位人员复核</td></tr>
-          <tr><td>部门会签</td><td class="deny">拒绝 403</td><td>本部门</td></tr>
-          <tr><td>副总核准</td><td class="deny">拒绝 403</td><td>副总经理</td></tr>
-          <tr><td>发布 ECN</td><td class="deny">拒绝 403</td><td>工程部、开发部</td></tr>
-          <tr><td>存量处置确认</td><td class="deny">拒绝 403</td><td>处置责任岗位</td></tr>
-          <tr><td>品质结案</td><td class="deny">拒绝 403</td><td>品质部、副总经理</td></tr>
+        <table class="tbl perm" style="margin-top:14px">
+          <tr><th>动作</th><th style="width:140px">大模型</th><th style="width:310px">由谁办理</th></tr>
+          <tr><td>生成评估草稿、校验缺漏</td><td><b>允许</b></td><td>岗位手打“通过”复核</td></tr>
+          <tr><td>部门会签</td><td class="deny">拒绝 403</td><td>本部门（专属表单）</td></tr>
+          <tr><td>终审核准</td><td class="deny">拒绝 403</td><td>变更总负责人（小方）</td></tr>
+          <tr><td>发布 ECN</td><td class="deny">拒绝 403</td><td>工程（小陈）、开发部</td></tr>
+          <tr><td>存量处置确认</td><td class="deny">拒绝 403</td><td>责任岗位（小苏等）</td></tr>
+          <tr><td>品质结案</td><td class="deny">拒绝 403</td><td>品质（小王）、总负责人</td></tr>
         </table>
-        <div class="row" style="gap:14px;align-items:center;margin-top:16px"><span class="tag risk">待验</span><span class="small">生产环境可信身份（统一登录或服务账号）接入</span></div>
+        <div class="row" style="gap:14px;align-items:center;margin-top:10px"><span class="tag risk">待验</span><span class="small">生产环境可信身份（统一登录或服务账号）接入</span></div>
       </div>
     </div>
   </div>
@@ -412,10 +412,10 @@
       </div>
       <div class="card" style="padding:26px 30px">
         <div class="h2" style="margin-bottom:12px">结案检查</div>
-        <div class="gate"><span class="n">①</span><div><b>通知部门签收并反馈</b><div class="small">已通过</div></div></div>
-        <div class="gate"><span class="n">②</span><div><b>非零存量处置凭证核平</b><div class="small"><span class="risk">阻断</span>：已批 10、已完成 6、未清差额 4<br>补办岗位：仓库</div></div></div>
-        <div class="gate"><span class="n">③</span><div><b>执行异常整改闭环</b><div class="small"><span class="risk">阻断</span>：工单 DEMO-WO-001 错用 DWG-A，应执行 DWG-B<br>补办岗位：生产，品质复核</div></div></div>
-        <div class="gate" style="grid-template-columns:1fr"><div class="small">结案权限：仅品质部或副总经理；补齐 4 只凭证并整改后，测试中成功结案。</div></div>
+        <div class="gate"><span class="n">①</span><div><b>通知部门签收并反馈</b><div class="small">已通过（7 部门反馈 + 生产首单图稿登记）</div></div></div>
+        <div class="gate"><span class="n">②</span><div><b>非零存量处置凭证核平</b><div class="small"><span class="risk">阻断</span>：已批 10、已完成 6、未清差额 4<br>验证公式：已批 = 完成 = 过账凭证累计（补办：仓库小苏）</div></div></div>
+        <div class="gate"><span class="n">③</span><div><b>执行异常整改闭环</b><div class="small"><span class="risk">阻断</span>：DEMO-WO-001 错用 DWG-A，应执行 DWG-B<br>闭环：生产小胡传 DWG-B 新凭证 → 品质小王核首检解锁</div></div></div>
+        <div class="gate" style="grid-template-columns:1fr"><div class="small">结案权限：仅品质部（小王）或变更总负责人；补齐 4 只过账凭证与首检单 FIRST-ARTICLE-001 后成功结案。</div></div>
       </div>
     </div>
   </div>
@@ -470,7 +470,7 @@
     </table>
     <div class="card row" style="margin-top:28px;gap:22px;align-items:center;padding:22px 30px">
       <span class="tag mute">纸箱单回放</span>
-      <span>财务已会签 <span class="ar" style="width:30px"></span> 采购再次改价 <span class="ar" style="width:30px"></span> 财务意见失效，单据退回评估 <span class="ar" style="width:30px"></span> <span class="risk">副总核准被拦截</span></span>
+      <span>财务已会签 <span class="ar" style="width:30px"></span> 采购再次改价 <span class="ar" style="width:30px"></span> 财务意见失效，单据退回评估 <span class="ar" style="width:30px"></span> <span class="risk">终审核准被拦截</span></span>
     </div>
   </div>
 </section>
@@ -546,8 +546,8 @@ HUMAN_ACTION = [Depends(human_action)]  <span class="c"># 挂载到 22 个人工
       <div class="mid"><span class="ar"></span></div>
       <div class="pt">
         <p>报价变化 → 财务列为必审，<b>排在其他必审部门之后</b></p>
-        <p>再次改价 → 财务意见失效，副总核准被拦截</p>
-        <p>已下单在制 1,200 只未选消化方式 → 提示补选</p>
+        <p>再次改价 → 财务意见失效，终审核准被拦截</p>
+        <p>原单快照、AI 参考与人工生效值三栏隔离留存</p>
       </div>
     </div>
   </div>
@@ -604,7 +604,7 @@ HUMAN_ACTION = [Depends(human_action)]  <span class="c"># 挂载到 22 个人工
       <div class="rh">已有证据</div>
       <div class="cell">31 项自动化测试通过；两张企业样单回放至归档；已处理<b>图纸属性混淆</b>、<b>报价变化</b></div>
       <div class="cell">演示单走通“错版 → 整改 → 结案”；<b>部分报废</b>逐笔对凭证，差额 4 只阻断结案</div>
-      <div class="cell">大模型评估已上线；供应链沙盘可演示 BOM 传导、齐套校验、排产重算与回退</div>
+      <div class="cell">大模型评估已上线；+10 分延伸闭环打通：BOX-SZ-380 向上查 PO/向下穿 BOM → 工单齐套重算 → 罗森泰/高登产线重排与回退</div>
 
       <div class="rh">还需解决</div>
       <div class="cell">企业确认时限、升级对象与结案权限</div>
