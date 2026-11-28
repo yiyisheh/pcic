@@ -60,7 +60,7 @@ export async function render(root) {
       <div class="form-grid"><div class="field"><label>财务总监加签成本阈值（元，留空不启用）</label>
         <input class="input" type="number" min="0" step="0.01" name="finance_director_cost_threshold" value="${cfg.finance_director_cost_threshold ?? ''}" ${raw(canEdit ? '' : 'disabled')}></div>
         <div class="field" style="justify-content:flex-end">${canEdit ? html`<button class="btn btn-primary">${icon('check')}保存配置 (PUT)</button>`
-          : html`<span class="small dim">${icon('lock')} 仅「系统管理员」或「副总经理」可修改配置</span>`}</div></div>
+          : html`<span class="small dim">${icon('lock')} 仅「系统管理员」或「变更总负责人」可修改配置</span>`}</div></div>
     </form>`);
     el.querySelector('#cfg-form').addEventListener('submit', async (event) => {
       event.preventDefault();

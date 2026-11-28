@@ -1,27 +1,52 @@
 // Domain constants aligned with backend/models.py, workflow_engine.py and seed.py
 
 export const ROLES = [
-  { dept: '业务部', actor: '洪佳萍', desc: '发起变更·成品库存·商务处置' },
-  { dept: '工程部', actor: '陈学文', desc: '技术可行性·ECN 发布' },
-  { dept: '计划部', actor: '何巧玲', desc: '半成品库存·制程能力·排产' },
-  { dept: '采购部', actor: '任巧利', desc: '材料报价·在途/在制物料' },
-  { dept: '生产部', actor: '胡高见', desc: '工模治具·返工执行' },
-  { dept: '品质部', actor: '王工', desc: '有效性验证·追踪结案' },
-  { dept: '财务部', actor: '孙光阳', desc: '成本核算 (B/0 必审)' },
-  { dept: '副总经理', actor: '方总', desc: '最终核准·排程确认' },
-  { dept: '开发部', actor: '金海娣', desc: 'ECN 发行签核经办' },
+  { dept: '业务部', actor: '小洪', desc: '发起变更·成品库存·商务处置' },
+  { dept: '工程部', actor: '小陈', desc: '技术可行性·ECN 发布' },
+  { dept: '计划部', actor: '小何', desc: '半成品库存·制程能力·排产' },
+  { dept: '采购部', actor: '小任', desc: '材料报价·在途/在制物料' },
+  { dept: '生产部', actor: '小胡', desc: '工模治具·首单图稿登记' },
+  { dept: '品质部', actor: '小王', desc: '首检闭环·结案门禁放行' },
+  { dept: '财务部', actor: '小孙', desc: '末位成本核算 (B/0 必审)' },
+  { dept: '副总经理', actor: '小方', desc: '变更总负责人·最终核准' },
+  { dept: '开发部', actor: '小金', desc: 'ECN 发行签核经办' },
   { dept: '系统管理员', actor: 'Admin', desc: '规则配置·数据同步' },
 ];
 
 export const EXTRA_ROLES = [
-  { dept: '仓库', actor: '仓管员', desc: '库存隔离·ECN 签收' },
-  { dept: '财务总监', actor: '财务总监', desc: '超阈值成本加签' },
+  { dept: '仓库', actor: '小苏', desc: '库存隔离·报废过账·签收' },
+  { dept: '财务总监', actor: '财务负责人', desc: '超阈值成本加签' },
 ];
+
+export const ACTOR_DISPLAY = {
+  洪佳萍: '小洪', 陈学文: '小陈', 何巧玲: '小何', 任巧利: '小任',
+  胡高见: '小胡', 王工: '小王', 孙光阳: '小孙', 方总: '小方', 金海娣: '小金',
+  演示仓管员: '小苏（仓管）', 仓管员: '小苏', 演示班组长: '小胡（班组长）',
+  演示品质员: '小王（品质）', 演示工程员: '小陈（工程）', 演示副总: '小方（总负责人）',
+};
+export const DEPT_DISPLAY = {
+  副总经理: '变更总负责人',
+};
+export const displayActor = (name) => (name ? (ACTOR_DISPLAY[name] || name) : '—');
+export const displayDept = (dept) => (dept ? (DEPT_DISPLAY[dept] || dept) : '—');
+
+export const DEPT_PERMISSIONS = {
+  业务部: '专属界面：商务处理/费用承担会签、成品库存录入、涉客退回抄送',
+  工程部: '专属界面：技术规格可行性评估、ECN 发行、切换条件触发登记',
+  计划部: '专属界面：半成品库存、MES 排产重排确认 (CONFIRM) 与一键回退 (ROLLBACK)',
+  采购部: '专属界面：材料重报价（改价联动财务重算 EXPIRED）、在途/在制物料核查',
+  生产部: '专属界面：工模治具评估、首张适用工单图稿版本与执行凭证登记',
+  品质部: '专属界面：检测设备核对、错版异常闭环解锁、三个 100% 结案门禁放行',
+  财务部: '专属界面：B/0 末位会签锁定（前序全部通过后解锁）、成本重核',
+  副总经理: '专属界面：变更总负责人终审核准、SLA 二级升级接收、排程确认',
+  开发部: '专属界面：ECN 受控文件（包装规范/BOM）正式发行',
+  仓库: '专属界面：材料仓盘点、实物隔离与报废过账凭证登记',
+};
 
 export const REVIEW_DEPTS = ['工程部', '业务部', '计划部', '生产部', '采购部', '品质部', '财务部'];
 export const REVIEWERS = {
-  工程部: '陈学文', 业务部: '洪佳萍', 计划部: '何巧玲', 生产部: '胡高见',
-  采购部: '任巧利', 品质部: '王工', 财务部: '孙光阳', 财务总监: '财务总监', 副总经理: '方总',
+  工程部: '小陈', 业务部: '小洪', 计划部: '小何', 生产部: '小胡',
+  采购部: '小任', 品质部: '小王', 财务部: '小孙', 财务总监: '财务负责人', 副总经理: '小方（总负责人）',
 };
 
 export const SIGNOFFS = ['业务', '采购', '计划', '生产', '仓库', '品管', '财务'];

@@ -1,7 +1,7 @@
 // 新建 ECR / 返单变更弹窗 + 草稿表头编辑（POST /api/ecns, PATCH /api/ecns/{id}）
 import { POST, PATCH, ecnUrl, reference, listEcns } from '../api.js';
 import {
-  CHANGE_TYPES, TRIGGER_OPTIONS, TRIGGERS, SWITCH_TYPES, URGENCY, FACTORIES, SCENARIOS,
+  CHANGE_TYPES, TRIGGER_OPTIONS, TRIGGERS, SWITCH_TYPES, URGENCY, FACTORIES, SCENARIOS, displayActor, displayDept,
 } from '../constants.js';
 import { html, raw, icon, openModal, opts, toast } from '../ui.js';
 import { state } from '../state.js';
@@ -305,7 +305,7 @@ export async function openCreateModal(ecns) {
         </div>
         <div class="import-status hidden mt8" data-import-msg></div>
       </div>
-      <div class="callout info mb12">${icon('info')}<div>发起人 <b>${state.role.actor} · ${state.role.dept}</b>。各部门均可发起。涉客变更提交前须核对客户与料号，返单变更须关联父 ECN 与原产品版本。</div></div>
+      <div class="callout info mb12">${icon('info')}<div>发起人 <b>${displayActor(state.role.actor)} · ${displayDept(state.role.dept)}</b>。各部门均可发起。涉客变更提交前须核对客户与料号，返单变更须关联父 ECN 与原产品版本。</div></div>
       ${ecnFormBody({}, { ecns: list, customers, isNew: true })}`,
     onMount: (form) => {
       wireParent(form, list);

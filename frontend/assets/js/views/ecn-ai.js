@@ -1,7 +1,7 @@
 // AI 智能评估与风险 Copilot：validation / routing / copilot 三类评估 + ACCEPT / MODIFY / OVERRIDE 人工复核
 import { POST, ecnUrl } from '../api.js';
 import { state } from '../state.js';
-import { WARNING_LABELS, RISKS, CHANGE_TYPES, DISPOSITION_METHODS, REVIEW_DEPTS } from '../constants.js';
+import { WARNING_LABELS, RISKS, CHANGE_TYPES, DISPOSITION_METHODS, REVIEW_DEPTS, REVIEWERS, displayActor } from '../constants.js';
 import { html, raw, icon, mount, delegate, act, openModal, opts, fmtNum, fmtMoney, fmtPct, display, empty, toast } from '../ui.js';
 import { explain, conf, levelBadge, ruleChips, fieldLabel, STOCK_STATES } from '../components.js';
 
@@ -66,14 +66,14 @@ function panel(ecn, kind, meta, closed) {
     <div class="ai-body">${rec ? html`${body(kind, rec, ecn)}<div class="mt12">${explain(rec, { label: '总体依据' })}</div>`
       : empty(closed ? '归档单不可新增评估' : '尚未生成，点击右上角「生成 AI 参考」', 'sparkles')}</div>
     ${rec ? html`<div class="decision-bar">
-      <div class="dec-label">人工清醒决策<b>${effective ? DECISION_STYLE[effective.decision][0] : '未复核'}</b>${effective?.actor ? html`<span>责任人：${effective.actor}</span>` : ''}</div>
-      <div class="opinion"><textarea class="textarea" placeholder="请填写人工核对依据或驳回理由（必填，确保责任在人）"></textarea></div>
+      <div class="dec-label">人工清醒决策<b>${effective ? DECISION_STYLE[effective.decision][0] : '未复核'}</b>${effective?.actor ? html`<span>责任人：${displayActor(effective.actor)}</span>` : ''}</div>
+      <div class="opinion"><textarea class="textarea" placeholder="请手工输入含“通过”的核对依据或驳回理由（必填，确保责任在人）"></textarea></div>
       <button class="btn btn-warn" data-decide="${kind}:MODIFY" ${raw(closed || notDraft ? 'disabled' : '')} title="${notDraft ? '表头及路由建议应在提交前复核' : '打开人工逐项核对弹窗'}">${icon('edit')}人工逐项核对并录入决定</button>
       <button class="btn btn-outline-danger" data-decide="${kind}:OVERRIDE" ${raw(closed ? 'disabled' : '')} title="驳回 AI 参考并手写意见 (OVERRIDE)">${icon('xcircle')}驳回参考并手写决定</button>
       ${notDraft ? html`<div class="tiny mute" style="flex-basis:100%">${icon('lock')} 单据已提交：表头 / 路由参考仅可驳回留痕（录入须在草稿阶段）</div>` : ''}
     </div>` : ''}
     ${(entry?.human_reviews || []).length ? html`<div class="ai-body" style="border-top:1px solid var(--border)"><div class="section-title">${icon('history')}人工复核责任记录</div>
-      <div class="review-log">${entry.human_reviews.map((r) => html`<div class="rl">${decisionBadge(r)}<b>${r.actor}</b>
+      <div class="review-log">${entry.human_reviews.map((r) => html`<div class="rl">${decisionBadge(r)}<b>${displayActor(r.actor)}</b>
         <span class="dim">${r.opinion || '—'}</span>
         ${Object.keys(r.applied || {}).length ? html`<span class="chips ml-auto">${Object.entries(r.applied).map(([k, v]) => html`<span class="chip data">${fieldLabel(k)}=${display(typeof v === 'object' && !Array.isArray(v) ? Object.values(v).join('/') : v)}</span>`)}</span>` : ''}</div>`)}</div></div>` : ''}
   </section>`;
@@ -211,13 +211,15 @@ async function modifyModal(ecn, kind, opinion) {
       ${rows.map((d) => html`<tr><td>${fieldLabel(d.item_id)}</td><td class="num">${fmtNum(d.quantity)}</td>
         <td><select class="select sm" name="m::${d.item_id}" data-orig="${d.method}">${opts(DISPOSITION_METHODS, d.method)}</select></td>
         <td><input class="input sm" name="p::${d.item_id}" value="${d.disposition_pic}" data-orig="${d.disposition_pic}" list="pic-list"></td></tr>`)}
-      </tbody></table><datalist id="pic-list">${REVIEW_DEPTS.map((d) => html`<option value="${({ 工程部: '陈学文', 业务部: '洪佳萍', 计划部: '何巧玲', 生产部: '胡高见', 采购部: '任巧利', 品质部: '王工', 财务部: '孙光阳' })[d]}">${d}</option>`)}</datalist>`;
+      </tbody></table><datalist id="pic-list">${REVIEW_DEPTS.map((d) => html`<option value="${REVIEWERS[d]}">${d}</option>`)}</datalist>`;
   }
   return openModal({
     title: `人工清醒核对并录入决定 · ${KINDS[kind].title}`, icon: 'edit', wide: kind === 'copilot', submitText: '确认人工核对决定', submitClass: 'btn-warn',
-    body: html`${bodyView}<div class="field mt12"><label>人工核对依据 / 责任签署意见 <span class="req">*</span></label><textarea class="textarea" name="opinion" placeholder="请写明人工核对结论，如：已核对原单图纸第2页，确认客户与品号无误">${opinion || ''}</textarea></div>`,
+    body: html`${bodyView}<div class="field mt12"><label>人工核对依据 / 责任签署意见（须手工输入“通过”） <span class="req">*</span></label><textarea class="textarea" name="opinion" placeholder="请手工输入含“通过”的核对结论，如：已核对原单图纸第2页，复核通过">${opinion || ''}</textarea></div>`,
     onSubmit: (data, form) => {
-      if (!(data.opinion && data.opinion.trim())) throw new Error('必须填写人工核对依据/签署意见，确保责任在人');
+      const text = (data.opinion || '').trim();
+      if (!text) throw new Error('必须填写人工核对依据/签署意见，确保责任在人');
+      if (!text.includes('通过')) throw new Error('为确保清醒决策、杜绝盲从，复核意见必须由员工手工输入“通过”字样');
       let changes = {};
       if (kind === 'validation') {
         for (const k of ['customer_name', 'customer_id', 'product_code', 'customer_part_no']) {

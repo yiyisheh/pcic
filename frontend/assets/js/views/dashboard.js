@@ -1,7 +1,7 @@
 // 工作台：KPI、当前角色待办、真实 PDF 种子单聚焦卡、全部 ECN 进度看板
 import { listEcns, reference } from '../api.js';
 import { state } from '../state.js';
-import { STATES, SEED, SCENARIOS, FACTORIES, URGENCY } from '../constants.js';
+import { STATES, SEED, SCENARIOS, FACTORIES, URGENCY, displayActor, displayDept } from '../constants.js';
 import { html, icon, mount, delegate, errorBox, empty, fmtDate } from '../ui.js';
 import { statusBadge, miniSteps, kpi, todosFor, identity, triggerLabel, stepper, timeAgo, returnRecipient } from '../components.js';
 import { openCreateModal } from './create.js';
@@ -33,7 +33,7 @@ export async function render(root, params, ctx) {
     const executing = countBy('ECN_RELEASED_SIGNING') + countBy('QUALITY_TRACKING');
     mount(root, html`
       <div class="page-h"><div><h1>工作台 · 全流程协同看板</h1>
-        <div class="sub">YL-SL3-001 七阶段状态机 · 当前角色 <b>${state.role.dept} · ${state.role.actor}</b>
+        <div class="sub">YL-SL3-001 七阶段状态机 · 当前角色 <b>${displayDept(state.role.dept)} · ${displayActor(state.role.actor)}</b>
         ${company ? html` · ${company.name}（${company.business_mode || ''}）` : ''}</div></div>
         <div class="actions"><button class="btn" data-act="reload">${icon('refresh')}刷新</button>
           <button class="btn btn-primary" data-act="create">${icon('plus')}新建 ECR / 返单变更</button></div></div>
@@ -60,7 +60,7 @@ export async function render(root, params, ctx) {
           <div class="card-b grid g2">${seeds.length ? seeds.map(spotCard) : empty('未找到种子单')}</div>
         </div>
         <div class="card">
-          <div class="card-h"><h3>${icon('bell')}我的待办</h3><span class="sub">${state.role.dept}</span>
+          <div class="card-h"><h3>${icon('bell')}我的待办（部门专属）</h3><span class="sub">${displayDept(state.role.dept)} · ${displayActor(state.role.actor)}</span>
             <span class="tools"><span class="badge b-cyan">${todos.length}</span></span></div>
           <div class="card-b col" style="max-height:330px;overflow:auto">
             ${todos.length ? todos.map((t) => html`<div class="todo" data-go="${t.ecn.ecn_id}" data-tab="${t.tab}">

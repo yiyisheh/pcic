@@ -2,6 +2,7 @@
 import { html, raw, icon, fmtNum, fmtPct, fmtTime, display, esc } from './ui.js';
 import {
   STATES, MAIN_PATH, LEVELS, FIELD_LABELS, INVENTORY_ITEM_LABELS, SIGNOFF_DEPT, GATES, TRIGGERS,
+  displayActor, displayDept,
 } from './constants.js';
 import { state } from './state.js';
 
@@ -161,7 +162,7 @@ export function identity(ecn) {
 export const STOCK_STATES = { BLANK: '空白', PENDING_CHECK: '待盘点核实', CONFIRMED_ZERO: '已确认零库存' };
 
 export function returnRecipient(ecn) {
-  return ecn.returned_to_actor ? html`<span>退回 ${ecn.returned_to_actor} · ${ecn.returned_to_department}${ecn.notify_sales_on_return ? ' · 涉客抄送业务部' : ''}</span>` : '';
+  return ecn.returned_to_actor ? html`<span>退回 ${displayActor(ecn.returned_to_actor)} · ${displayDept(ecn.returned_to_department)}${ecn.notify_sales_on_return ? ' · 涉客抄送业务部' : ''}</span>` : '';
 }
 
 export function clockView(clock) {

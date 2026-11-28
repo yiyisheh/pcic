@@ -1,7 +1,7 @@
 // 供应链与 MES 排产联动沙盘：BOM 上下游传导拓扑 · 物料齐套率 · 产线排程重算 / 确认 / 一键回退
 import { GET, POST, ecnUrl, enc, listEcns, reference } from '../api.js';
 import { state, isRole, session } from '../state.js';
-import { ITEMS, FACTORIES, STATES } from '../constants.js';
+import { ITEMS, FACTORIES, STATES, displayActor } from '../constants.js';
 import { html, raw, icon, mount, delegate, act, opts, errorBox, empty, fmtNum, fmtMoney, fmtTime, esc, skeleton } from '../ui.js';
 import { kpi, meter, explain, ring, hbars, identity, statusBadge } from '../components.js';
 
@@ -166,9 +166,9 @@ async function sandbox(el, ecn, refresh) {
       <div class="row wrap mb12"><b class="mono">${ecn.ecn_id}</b>${statusBadge(ecn.status)}<span class="dim">版本 ${ecn.version} · 切换条件 ${ecn.switch_condition_type || '未定'} ${ecn.switch_condition_value || ''}</span>
         <span class="ml-auto"></span>
         <button class="btn btn-primary" data-sb="simulate">${icon('play')}模拟变更重排</button>
-        ${plan ? html`<button class="btn btn-success" data-sb="CONFIRM" ${raw(canDecide && plan.status === 'PROPOSED' ? '' : 'disabled')} title="计划部 / 副总经理专属">${icon('check')}确认应用排程 (CONFIRM)</button>
-          <button class="btn btn-outline-warn" data-sb="ROLLBACK" ${raw(canDecide && plan.status === 'CONFIRMED' ? '' : 'disabled')} title="计划部 / 副总经理专属">${icon('rollback')}一键回退排程 (ROLLBACK)</button>` : ''}</div>
-      ${!canDecide && plan ? html`<div class="callout warn mb12 small">${icon('lock')}<div>确认 / 回退为计划部、副总经理专属操作，请在右上角切换角色。</div></div>` : ''}
+        ${plan ? html`<button class="btn btn-success" data-sb="CONFIRM" ${raw(canDecide && plan.status === 'PROPOSED' ? '' : 'disabled')} title="计划部 / 变更总负责人专属">${icon('check')}确认应用排程 (CONFIRM)</button>
+          <button class="btn btn-outline-warn" data-sb="ROLLBACK" ${raw(canDecide && plan.status === 'CONFIRMED' ? '' : 'disabled')} title="计划部 / 变更总负责人专属">${icon('rollback')}一键回退排程 (ROLLBACK)</button>` : ''}</div>
+      ${!canDecide && plan ? html`<div class="callout warn mb12 small">${icon('lock')}<div>确认 / 回退为计划部、变更总负责人专属操作，请在右上角切换角色。</div></div>` : ''}
       <div class="section-title">${icon('layers')}受影响工单物料齐套率（GET /kitting）</div>
       ${kitting.error ? errorBox(kitting.error) : wos.length ? html`<div class="grid g4 mb12">${wos.map((w) => html`<div class="sugg ${w.kitting_rate_pct >= 100 ? 'lv-LOW' : w.kitting_rate_pct >= 60 ? 'lv-MEDIUM' : 'lv-HIGH'}">
           <div class="row">${ring(w.kitting_rate_pct, { size: 58, color: w.kitting_rate_pct >= 100 ? 'var(--green)' : 'var(--amber)' })}
@@ -206,7 +206,7 @@ function planView(plan, lineNames) {
   const shiftH = (a, b) => (new Date(b) - new Date(a)) / 3600e3;
   return html`
     <div class="row mt16 mb8"><div class="section-title" style="margin:0">${icon('play')}重排方案 <span class="mono">${plan.plan_id.slice(0, 8)}</span></div>
-      <span class="badge ${statusCls}">${plan.status}</span>${plan.decision_actor ? html`<span class="small dim">by ${plan.decision_actor} · ${fmtTime(plan.decision_at)}</span>` : ''}</div>
+      <span class="badge ${statusCls}">${plan.status}</span>${plan.decision_actor ? html`<span class="small dim">by ${displayActor(plan.decision_actor)} · ${fmtTime(plan.decision_at)}</span>` : ''}</div>
     <div class="grid g4 mb12">
       ${kpi('延期订单数', html`${plan.delayed_orders_count.before} → <span class="${plan.delayed_orders_count.after > plan.delayed_orders_count.before ? 'c-red' : 'c-green'}">${plan.delayed_orders_count.after}</span>`, { ico: 'clock', color: 'var(--red)', foot: '完工晚于交期的工单' })}
       ${kpi('换线 / 返工切换成本', fmtMoney(plan.switching_cost_rmb), { ico: 'dollar', color: 'var(--amber)', foot: `换线 ${plan.assumptions?.setup_minutes_per_affected_order}min/¥${plan.assumptions?.setup_cost_rmb} · 返工 ¥${plan.assumptions?.rework_unit_cost_rmb}/件` })}

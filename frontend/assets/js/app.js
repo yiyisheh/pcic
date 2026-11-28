@@ -1,6 +1,6 @@
 // PCIC application shell: sidebar navigation, top bar (role switcher, desensitization switch, theme), hash router.
 import { state, on, setRole, setDesensitize, setTheme, setCollapsed } from './state.js';
-import { ROLES, EXTRA_ROLES, SEED, STATES } from './constants.js';
+import { ROLES, EXTRA_ROLES, SEED, STATES, displayActor, displayDept, DEPT_PERMISSIONS } from './constants.js';
 import { GET, reference, listEcns } from './api.js';
 import { html, raw, icon, mount, toast, errorBox, fmtTime, delegate } from './ui.js';
 
@@ -74,12 +74,15 @@ function shellView() {
           <button class="icon-btn" data-act="theme" title="切换明暗主题">${icon(state.theme === 'dark' ? 'sun' : 'moon')}</button>
           <div style="position:relative" id="role-wrap">
             <button class="role-btn" data-act="role" title="切换当前操作角色 / 部门（写入 X-Actor / X-Department）">
-              <span class="avatar">${state.role.actor.slice(0, 1)}</span>
-              <span class="role-meta"><small>当前角色 · ${state.role.dept}</small><b>${state.role.actor}</b></span>${icon('chevron')}
+              <span class="avatar">${displayActor(state.role.actor).slice(0, 1)}</span>
+              <span class="role-meta"><small>当前角色 · ${displayDept(state.role.dept)}</small><b>${displayActor(state.role.actor)}</b></span>${icon('chevron')}
             </button>
           </div>
         </div>
       </header>
+      <div class="callout info" style="margin:8px 20px 0;padding:7px 14px;border-radius:8px;font-size:12.5px">
+        ${icon('shield')}<div><b>权限隔离视图 · ${displayDept(state.role.dept)} · ${displayActor(state.role.actor)}</b>：${DEPT_PERMISSIONS[state.role.dept] || '系统按当前部门与岗位权限动态渲染待办、会签字段与操作按钮'}</div>
+      </div>
       ${state.desensitize ? html`<div class="desens-banner">${icon('eyeoff')} 对外脱敏模式已开启：人员、客户、客户料号、单价等敏感字段在查询结果中已掩码（desensitize=true）</div>` : ''}
       <main id="page"></main>
     </div>
@@ -92,7 +95,7 @@ function roleDropdown() {
     <div class="section-title">${icon('users')} 一键切换角色 / 部门（请求头 X-Actor / X-Department）</div>
     <div class="role-grid">${all.map((r, i) => html`
       <button type="button" class="role-opt ${r.dept === state.role.dept && r.actor === state.role.actor ? 'active' : ''}" data-role="${i}">
-        <span class="avatar sm">${r.actor.slice(0, 1)}</span><span><b>${r.dept}-${r.actor}</b><small>${r.desc}</small></span></button>`)}</div>
+        <span class="avatar sm">${r.actor.slice(0, 1)}</span><span><b>${displayDept(r.dept)}-${displayActor(r.actor)}</b><small>${r.desc}</small></span></button>`)}</div>
     <hr><div class="section-title">${icon('edit')} 自定义身份（不在岗代办人等）</div>
     <form class="row" id="role-custom"><input class="input sm" name="dept" placeholder="部门" value="${state.role.dept}">
       <input class="input sm" name="actor" placeholder="姓名" value="${state.role.actor}"><button class="btn btn-sm btn-primary">应用</button></form>
@@ -242,7 +245,7 @@ function boot(first = true) {
 }
 
 on((type) => {
-  if (type === 'role') toast(`已切换为 ${state.role.dept} · ${state.role.actor}`, 'info', 2200);
+  if (type === 'role') toast(`已切换为 ${displayDept(state.role.dept)} · ${displayActor(state.role.actor)}`, 'info', 2200);
   if (type === 'desens') toast(state.desensitize ? '对外脱敏已开启：查询结果附带 desensitize=true' : '已关闭脱敏，显示内部原始数据', 'warn', 2600);
   rerender();
 });

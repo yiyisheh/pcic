@@ -4,6 +4,7 @@ import { state, isRole } from '../state.js';
 import {
   STATES, SCENARIOS, SWITCH_TYPES, URGENCY, FACTORIES, INVENTORY_GROUPS, REVIEW_DEPTS, REVIEW_DETAIL_FIELDS,
   DETAIL_LABELS, DECISIONS, RELEASE_DOCS, DISPOSITION_METHODS, SIGNOFF_DEPT, AUDIT_ACTIONS, REVIEWERS,
+  displayActor, displayDept,
 } from '../constants.js';
 import {
   html, raw, icon, mount, delegate, act, toast, openModal, opts, errorBox, empty, fmtTime, fmtDate, fmtNum,
@@ -171,8 +172,8 @@ function renderForm(root, { ecn, reload, rawEcn }) {
           ${pf('单据版本', ecn.version, { mono: true })}
           ${pf('工厂', FACTORIES[ecn.factory_id] || ecn.factory_id)}
           ${pf('申请日期', fmtDate(ecn.apply_date), { mono: true })}
-          ${pf('发起部门', ecn.initiator_department)}
-          ${pf('发起人', ecn.initiator_actor)}
+          ${pf('发起部门', displayDept(ecn.initiator_department))}
+          ${pf('发起人', displayActor(ecn.initiator_actor))}
           ${pf('客户', ecn.customer_name, { key: 'customer_name', span: 'span2' })}
           ${pf('产品品号', ecn.product_code, { key: 'product_code', mono: true })}
           ${pf('客户料号', ecn.customer_part_no, { key: 'customer_part_no', mono: true })}
@@ -213,7 +214,7 @@ function renderForm(root, { ecn, reload, rawEcn }) {
               <tr><td><b>客户名称</b></td><td>${srcEv.header_raw?.customer_on_paper ? srcEv.header_raw.customer_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="small">${inferred.customer_name || '—'}</td><td><b>${ecn.customer_name || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
               <tr><td><b>产品品号</b></td><td class="mono">${srcEv.header_raw?.product_code_on_paper ? srcEv.header_raw.product_code_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="mono">${inferred.product_code || '—'}</td><td class="mono"><b>${ecn.product_code || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
               <tr><td><b>客户料号</b></td><td class="mono">${srcEv.header_raw?.customer_part_no_on_paper ? srcEv.header_raw.customer_part_no_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="mono">${inferred.customer_part_no || '—'}</td><td class="mono"><b>${ecn.customer_part_no || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
-              <tr><td><b>原单副总批示</b></td><td>${srcEv.final_approval ? `${srcEv.final_approval.decision}（${srcEv.final_approval.execution_mode || ''}）` : '—'}</td><td class="small dim">历史纸质批示仅作存档，系统内须待七方会签通过后由副总重新核准</td><td><b>${ecn.final_approval?.approved_at ? ecn.final_approval.decision : '待系统内正式核准'}</b></td></tr>
+              <tr><td><b>原单负责人批示</b></td><td>${srcEv.final_approval ? `${srcEv.final_approval.decision}（${srcEv.final_approval.execution_mode || ''}）` : '—'}</td><td class="small dim">历史纸质批示仅作存档，系统内须待七方会签通过后由变更总负责人重新核准</td><td><b>${ecn.final_approval?.approved_at ? ecn.final_approval.decision : '待系统内正式核准'}</b></td></tr>
             </tbody>
           </table></div>
           <details class="snap mt8"><summary class="small">查看完整原单原始 JSON 快照（source_evidence）</summary><pre class="pre small mt8">${JSON.stringify(srcEv, null, 2)}</pre></details>
@@ -232,7 +233,7 @@ function renderForm(root, { ecn, reload, rawEcn }) {
               const nz = type === 'number' && Number(value) > 0;
               const status = ecn.inventory_query?.[g.key]?.quantity_states?.[field];
               return html`<div class="inv-row"><span class="dim">${label}</span>
-                <span class="v ${nz ? 'nz' : ''}" data-view>${type === 'number' ? fmtNum(value) : display(value)}
+                <span class="v ${nz ? 'nz' : ''}" data-view>${type === 'number' ? fmtNum(value) : (field === 'pic_name' ? displayActor(value) : display(value))}
                   ${STOCK_STATES[status] ? html` <span class="badge ${status === 'PENDING_CHECK' ? 'b-amber' : 'b-slate'}">${STOCK_STATES[status]}</span>` : ''}</span>
                 <input class="input hidden" data-edit name="${g.key}.${field}" ${raw(type === 'number' ? 'type="number" min="0"' : '')} value="${value ?? ''}" style="${raw(type === 'number' ? '' : 'width:180px;text-align:left')}"></div>`;
             })}</div>`)}
@@ -319,10 +320,10 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
   const paperFa = ecn.source_evidence?.final_approval;
   mount(root, html`
   <div class="card mb12">
-    <div class="card-h"><h3>${icon('users')}七方可行性审核 · 一票否决会签矩阵</h3><span class="sub">YL-SL3-001 §5.3 · 必审部门全部同意后送副总核准；任一必审否决即退回</span>
+    <div class="card-h"><h3>${icon('users')}七方可行性审核 · 一票否决会签矩阵</h3><span class="sub">YL-SL3-001 §5.3 · 必审部门全部同意后送变更总负责人核准；任一必审否决即退回</span>
       <span class="tools"><span class="badge lg ${approved === required.length ? 'b-green' : 'b-amber'}">${approved}/${required.length} 已同意</span></span></div>
     ${routing ? html`<div class="filter-bar"><span class="small dim">AI 路由阶段：</span><div class="flow">${(routing.stages || []).map((s, i) => html`${i ? html`<span class="arrow">${icon('arrow')}</span>` : ''}
-      <div class="stage"><div class="st-mode">${s.mode === 'PARALLEL' ? '并行会签' : '串行'}</div><b>${s.departments.join(' · ')}</b></div>`)}</div></div>` : ''}
+      <div class="stage"><div class="st-mode">${s.mode === 'PARALLEL' ? '并行会签' : '串行'}</div><b>${s.departments.map(displayDept).join(' · ')}</b></div>`)}</div></div>` : ''}
     <div class="card-b flush table-wrap"><table class="tbl">
       <thead><tr><th>部门</th><th>必审</th><th>状态</th><th>会签人 / 时间</th><th>意见</th><th>评估明细</th><th>原价 → 现价</th><th class="right">操作</th></tr></thead>
       <tbody>${depts.map((d) => {
@@ -333,37 +334,37 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
         const mine = state.role.dept === d;
         const canAct = evaluating && mine && (r.required || !fa.approved_at) && !(fa.approved_at && !r.required);
         return html`<tr class="${st === 'REJECTED' ? 'row-danger' : st === 'EXPIRED' ? 'row-warn' : ''}">
-          <td><div class="matrix-dept"><span class="md-ico">${d.slice(0, 1)}</span><div><b>${d}</b><div class="tiny dim">${REVIEWERS[d] || ''}</div></div></div></td>
+          <td><div class="matrix-dept"><span class="md-ico">${displayDept(d).slice(0, 1)}</span><div><b>${displayDept(d)}</b><div class="tiny dim">${REVIEWERS[d] || ''}</div></div></div></td>
           <td>${r.required ? html`<span class="badge b-cyan">必审</span>` : html`<span class="badge b-slate">可免</span>`}
             ${d === '财务部' ? html`<div class="tiny mt8"><span class="badge ${financeLocked ? 'b-amber' : 'b-green'}">末位核算节点</span>
               <div>需前序必审部门全部通过后解锁</div><b>前序 ${readyCount}/${predecessors.length} 已完成</b></div>` : ''}
             ${routing?.departments?.[d]?.rule_references?.some((x) => x.includes('B/0')) && r.required ? html`<div class="tiny c-violet mt8" title="${routing.departments[d].explanation}">B/0 强制</div>` : ''}</td>
-          <td><span class="rv-status c-${color}">${icon(ico)}${label}</span>${deleg ? html`<div class="tiny c-amber">代办：${deleg.delegate_to}</div>` : ''}</td>
-          <td>${r.reviewer || '—'}<div class="tiny mute mono">${fmtTime(r.reviewed_at)}</div></td>
+          <td><span class="rv-status c-${color}">${icon(ico)}${label}</span>${deleg ? html`<div class="tiny c-amber">代办：${displayActor(deleg.delegate_to)}</div>` : ''}</td>
+          <td>${displayActor(r.reviewer)}<div class="tiny mute mono">${fmtTime(r.reviewed_at)}</div></td>
           <td class="small" style="max-width:200px">${r.opinion || html`<span class="mute">—</span>`}</td>
           <td style="max-width:320px">${detailSummary(r.details)}</td>
           <td>${priceCell(r.details)}</td>
           <td class="right">${canAct ? html`<button class="btn btn-sm btn-primary" data-review="${d}">${icon('edit')}${d === '财务部' && financeLocked ? '仅可否决' : '会签'}</button>` : mine && !evaluating ? html`<span class="tiny mute">非评估阶段</span>` : ''}</td></tr>`;
       })}</tbody></table></div>
     ${(ecn.review_history || []).length ? html`<div class="card-f col" style="align-items:stretch"><div class="section-title">${icon('history')}会签历史（含重新核算）</div>
-      <div class="review-log">${ecn.review_history.map((h) => html`<div class="rl"><span class="badge b-orange">${h.status}</span><b>${h.department}</b>
-        <span class="dim">版本 ${h.version}</span><span>原会签人：${h.previous_review?.reviewer || '—'}</span><span class="dim">${h.reason || h.previous_review?.opinion || ''}</span>
+      <div class="review-log">${ecn.review_history.map((h) => html`<div class="rl"><span class="badge b-orange">${h.status}</span><b>${displayDept(h.department)}</b>
+        <span class="dim">版本 ${h.version}</span><span>原会签人：${displayActor(h.previous_review?.reviewer)}</span><span class="dim">${h.reason || h.previous_review?.opinion || ''}</span>
         <span class="ml-auto mono tiny mute">${fmtTime(h.previous_review?.reviewed_at)}</span></div>`)}</div></div>` : ''}
   </div>
 
   <div class="grid g3">
     <div class="card ${ecn.status === 'PENDING_FINAL_APPROVAL' && !fa.approved_at ? 'glow' : ''}">
-      <div class="card-h"><h3>${icon('stamp')}副总最终核准</h3><span class="tools">${fa.decision ? html`<span class="badge ${fa.decision === '同意变更' ? 'b-green' : 'b-red'}">${fa.decision}</span>` : html`<span class="badge b-slate">未核准</span>`}</span></div>
+      <div class="card-h"><h3>${icon('stamp')}变更总负责人最终核准</h3><span class="tools">${fa.decision ? html`<span class="badge ${fa.decision === '同意变更' ? 'b-green' : 'b-red'}">${fa.decision}</span>` : html`<span class="badge b-slate">未核准</span>`}</span></div>
       <div class="card-b"><dl class="kv">
         <dt>决定</dt><dd>${fa.decision || '—'}</dd><dt>执行方式</dt><dd>${fa.execution_mode || '—'}</dd>
-        <dt>公司承担费用</dt><dd>${display(fa.cost_borne_by_company)}</dd><dt>核准人</dt><dd>${fa.approver || '—'}</dd>
+        <dt>公司承担费用</dt><dd>${display(fa.cost_borne_by_company)}</dd><dt>核准人</dt><dd>${displayActor(fa.approver)}</dd>
         <dt>送审时间</dt><dd class="mono">${fmtTime(fa.assigned_at)}</dd><dt>核准时间</dt><dd class="mono">${fmtTime(fa.approved_at)}</dd>
         <dt>切换条件</dt><dd>${ecn.switch_condition_type ? `${SWITCH_TYPES[ecn.switch_condition_type]} ${ecn.switch_condition_value || ''}` : html`<span class="c-amber">核准前需明确</span>`}</dd>
         <dt>计划生效</dt><dd class="mono">${fmtTime(fa.effective_at)}</dd></dl>
         ${paperFa ? html`<div class="callout mt12 small">${icon('file')}<div>纸质原单记录：${paperFa.decision} · ${paperFa.execution_mode || ''} · 费用${paperFa.cost_borne_by_company ? '公司承担' : '公司不承担'}（需系统内重新核准）</div></div>` : ''}
       </div>
       <div class="card-f">${ecn.status === 'PENDING_FINAL_APPROVAL' && !fa.approved_at
-        ? (isRole('副总经理') ? html`<button class="btn btn-primary grow" data-act="final">${icon('stamp')}最终核准</button>` : html`<span class="small dim">${icon('lock')} 需切换为「副总经理-方总」</span>`)
+        ? (isRole('副总经理') ? html`<button class="btn btn-primary grow" data-act="final">${icon('stamp')}最终核准</button>` : html`<span class="small dim">${icon('lock')} 需切换为「变更总负责人-小方」</span>`)
         : html`<span class="small dim">${fa.approved_at ? '已核准' : '待必审部门全部同意后开放'}</span>`}</div>
     </div>
 
@@ -373,12 +374,12 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
         <dt>修订文件</dt><dd>${(rel.documents_to_change || []).length ? html`<span class="chips">${rel.documents_to_change.map((d) => html`<span class="chip">${d}</span>`)}</span>` : '—'}</dd>
         <dt>执行规则</dt><dd>${display(rel.execution_rules)}</dd>
         <dt>核准图稿</dt><dd>${rel.approved_drawing_version || ecn.product_version || ecn.version}</dd>
-        <dt>开发部核准</dt><dd>${rel.dev_dept_approver || '—'}</dd><dt>审核</dt><dd>${rel.dev_dept_reviewer || '—'}</dd>
-        <dt>经办</dt><dd>${rel.dev_dept_operator || '—'}</dd><dt>发行时间</dt><dd class="mono">${fmtTime(rel.released_at)}</dd>
+        <dt>开发部核准</dt><dd>${displayActor(rel.dev_dept_approver)}</dd><dt>审核</dt><dd>${displayActor(rel.dev_dept_reviewer)}</dd>
+        <dt>经办</dt><dd>${displayActor(rel.dev_dept_operator)}</dd><dt>发行时间</dt><dd class="mono">${fmtTime(rel.released_at)}</dd>
         <dt>通知部门</dt><dd>${display(ecn.required_signoffs)}</dd></dl></div>
       <div class="card-f">${ecn.status === 'PENDING_FINAL_APPROVAL' && fa.approved_at
         ? (isRole('开发部', '工程部') ? html`<button class="btn btn-success grow" data-act="release">${icon('send')}正式发布 ECN</button>` : html`<span class="small dim">${icon('lock')} 需切换为开发部 / 工程部</span>`)
-        : html`<span class="small dim">${rel.released_at ? '已通知执行部门签收' : '副总核准后开放'}</span>`}</div>
+        : html`<span class="small dim">${rel.released_at ? '已通知执行部门签收' : '总负责人核准后开放'}</span>`}</div>
     </div>
 
     <div class="card">
@@ -391,7 +392,7 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
       <div class="card-f">${EXECUTING.includes(ecn.status) && !fa.actual_effective_at
         ? (isRole('工程部', '计划部', '品质部', '副总经理') ? html`
           ${!clock?.switch_triggered_at ? html`<button class="btn" data-act="trigger">登记条件触发</button>` : ''}
-          <button class="btn btn-primary grow" data-act="effective">${icon('zap')}登记生效</button>` : html`<span class="small dim">${icon('lock')} 工程/计划/品质/副总可登记</span>`)
+          <button class="btn btn-primary grow" data-act="effective">${icon('zap')}登记生效</button>` : html`<span class="small dim">${icon('lock')} 工程/计划/品质/总负责人可登记</span>`)
         : html`<span class="small dim">${fa.actual_effective_at ? '已登记' : '发行后开放'}</span>`}</div>
     </div>
   </div>`);
@@ -436,7 +437,7 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
     const fresh = state.desensitize ? await rawEcn() : ecn;
     const paper = fresh.source_evidence?.final_approval || {};
     const done = await openModal({
-      title: '副总经理最终核准', icon: 'stamp', submitText: '签署核准',
+      title: '变更总负责人最终核准', icon: 'stamp', submitText: '签署核准',
       body: html`<div class="radio-cards mb12" style="grid-template-columns:repeat(3,1fr)">${DECISIONS.map((d, i) => html`
           <label class="radio-card ${i === 1 ? 'danger' : i === 0 ? 'success' : ''}"><input type="radio" name="decision" value="${d}" ${raw(i === 0 ? 'checked' : '')}><span><b>${d}</b>
           <small>${i === 0 ? '进入 ECN 发行' : i === 1 ? '退回发起人修订' : '暂缓，等待客户确认'}</small></span></label>`)}</div>
@@ -459,7 +460,7 @@ function renderReview(root, { ecn, clock, reload, rawEcn }) {
       title: '正式发布 ECN', icon: 'send', submitText: '发布并通知签收', submitClass: 'btn-success',
       body: html`<div class="field mb12"><label>需修订的工程文件</label><div class="checks">${RELEASE_DOCS.map((d) => html`<label class="check"><input type="checkbox" data-multi name="documents_to_change" value="${d}" ${raw((r.documents_to_change || []).includes(d) ? 'checked' : '')}>${d}</label>`)}</div></div>
         <div class="form-grid g3">
-          <div class="field"><label>开发部核准 <span class="req">*</span></label><input class="input" name="dev_dept_approver" value="${r.dev_dept_approver || '陈学文'}"></div>
+          <div class="field"><label>开发部核准 <span class="req">*</span></label><input class="input" name="dev_dept_approver" value="${r.dev_dept_approver || '小陈'}"></div>
           <div class="field"><label>审核</label><input class="input" name="dev_dept_reviewer" value="${r.dev_dept_reviewer || ''}"></div>
           <div class="field"><label>经办 <span class="req">*</span></label><input class="input" name="dev_dept_operator" value="${r.dev_dept_operator || state.role.actor}"></div>
           <div class="field"><label>核准图稿版本</label><input class="input" name="approved_drawing_version" value="${r.approved_drawing_version || ecn.product_version || ecn.version}"></div>
@@ -533,13 +534,13 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
           return html`<tr class="${complete ? 'row-ok' : ''}">
             <td><b>${task}</b><div class="tiny dim">${SIGNOFF_DEPT[task] || task}</div></td>
             <td>${s.signed ? html`<span class="badge b-green">${icon('check')}已签收</span>` : html`<span class="badge b-amber">待签收</span>`}</td>
-            <td>${s.signer || '—'}<div class="tiny mono mute">${fmtTime(s.signed_at)}</div></td>
+            <td>${displayActor(s.signer)}<div class="tiny mono mute">${fmtTime(s.signed_at)}</div></td>
             <td class="small" style="max-width:220px">${s.execution_feedback || html`<span class="mute">—</span>`}
               ${s.execution_evidence ? html`<div class="tiny mono">${s.execution_evidence.work_order} · ${s.execution_evidence.actual_version} · ${s.execution_evidence.voucher_no}</div>` : ''}</td>
             <td>${s.issue_reported ? (s.issue_resolved ? html`<span class="badge b-green">已闭环</span>` : html`<span class="badge b-red">未闭环</span>`) : html`<span class="mute">—</span>`}</td>
             <td class="right">${executing && canSign(task) ? html`<button class="btn btn-sm ${s.signed ? '' : 'btn-primary'}" data-sign="${task}">${icon('check')}${s.signed ? '补充反馈' : '签收'}</button>` : ''}</td></tr>`;
         })}</tbody></table></div>
-      <div class="card-f small dim">${icon('info')}<span>仓库签收需切换到「仓库-仓管员」；品管由品质部签收。全部签收并反馈后自动进入「品质追踪」。</span></div>
+      <div class="card-f small dim">${icon('info')}<span>仓库签收需切换到「仓库-小苏」；品管由品质部-小王签收。全部签收并反馈后自动进入「品质追踪」。</span></div>
     </div>
 
     <div class="card">
@@ -551,11 +552,11 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
           const sug = suggestions[itemId];
           const done = d.status === 'DISPOSED_COMPLETED';
           return html`<tr class="${done ? 'row-ok' : ''}">
-            <td><b>${fieldLabel(itemId)}</b>${sug && !d.method ? html`<div class="tiny dim">AI 参考（待人工决定）：${sug.method} / ${sug.disposition_pic}</div>` : ''}
+            <td><b>${fieldLabel(itemId)}</b>${sug && !d.method ? html`<div class="tiny dim">AI 参考（待人工决定）：${sug.method} / ${displayActor(sug.disposition_pic)}</div>` : ''}
               <div class="tiny mono">${[d.batch_no, d.material_code, d.isolation_location].filter(Boolean).join(' · ')}</div></td>
             <td class="num">${fmtNum(qty)}
               ${d.approved_qty != null ? html`<div class="tiny">已批 ${d.approved_qty} · 已完成 ${d.completed_qty} · 未清 ${d.remaining_qty}</div>` : ''}</td>
-            <td>${d.method || '—'}</td><td>${d.disposition_pic || '—'}</td>
+            <td>${d.method || '—'}</td><td>${displayActor(d.disposition_pic)}</td>
             <td><span class="badge ${done ? 'b-green' : d.status === 'PARTIAL_DISPOSED' || d.status === 'ISOLATED' ? 'b-red' : 'b-amber'}">${DISPOSITION_STATES[d.status || 'PENDING']}</span>
               ${Object.entries(d.vouchers || {}).map(([voucher, qty]) => html`<div class="tiny mono">${voucher} · ${qty}</div>`)}</td>
             <td class="right nowrap">${executing && !done ? html`<button class="btn btn-sm" data-item="${itemId}">登记处置</button>` : ''}</td></tr>`;
@@ -568,7 +569,7 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
       <span class="tools">${executing ? html`<button class="btn btn-sm btn-outline-danger" data-act="issue">${icon('plus')}反馈异常</button>` : ''}</span></div>
     <div class="card-b flush table-wrap">${issues.length ? html`<table class="tbl"><thead><tr><th>编号</th><th>部门</th><th>问题描述</th><th>状态</th><th>处理结果</th><th class="right">操作</th></tr></thead>
       <tbody>${issues.map((i) => html`<tr class="${i.status === 'RESOLVED' ? 'row-ok' : 'row-danger'}">
-        <td class="mono">${i.issue_id.slice(0, 8)}</td><td>${i.department}${i.owner ? html`<div class="tiny">主责 ${i.owner}</div>` : ''}</td><td>${i.description}</td>
+        <td class="mono">${i.issue_id.slice(0, 8)}</td><td>${displayDept(i.department)}${i.owner ? html`<div class="tiny">主责 ${displayActor(i.owner)}</div>` : ''}</td><td>${i.description}</td>
         <td>${i.status === 'RESOLVED' ? html`<span class="badge b-green">已闭环</span>` : html`<span class="badge b-red">OPEN</span>`}</td>
         <td>${i.resolution || '—'}</td>
         <td class="right">${executing && i.status !== 'RESOLVED' && (i.code !== 'WRONG_DRAWING_VERSION' || isRole('品质部', 'QC', '副总经理')) ? html`<button class="btn btn-sm btn-success" data-resolve="${i.issue_id}">${icon('check')}闭环</button>` : ''}</td></tr>`)}</tbody></table>`
@@ -683,7 +684,7 @@ async function renderAudit(root, { ecn }) {
         const [label, ico, color] = AUDIT_ACTIONS[l.action] || [l.action, 'info', 'slate'];
         const diff = l.action.startsWith('SCHEDULE') ? [] : snapshotDiff(l.before_snapshot, l.after_snapshot);
         return html`<div class="tl-item" style="--tl-c:var(--${color})"><span class="tl-dot">${icon(ico)}</span>
-          <div class="tl-card"><div class="tl-h"><span class="badge b-${color}">${label}</span><b>${l.actor}</b><span class="dim">${l.department}</span>
+          <div class="tl-card"><div class="tl-h"><span class="badge b-${color}">${label}</span><b>${displayActor(l.actor)}</b><span class="dim">${displayDept(l.department)}</span>
             <span class="chip">${l.action}</span><span class="tl-time">${fmtTime(l.timestamp, { seconds: true })}</span></div>
             <div class="small text-2 mt8">${l.explanation}</div>
             ${diff.length ? html`<details class="snap"><summary>字段快照差异 (${diff.length})</summary><div class="mt8">${diffTable(diff.slice(0, 40))}</div></details>` : ''}
@@ -711,8 +712,8 @@ export function openOfficialFormModal(ecn) {
   const stampFor = (r, dept) => {
     if (!r || !r.required) return html`<span class="e-stamp waived">免审节点</span>`;
     if (r.status === 'EXPIRED') return html`<span class="e-stamp expired">已失效 EXPIRED<small>${r.reviewer || ''} · 需重算</small></span>`;
-    if (r.approved === true) return html`<span class="e-stamp approved">${dept === '财务部' ? '末位核算通过' : '电子会签同意'}<small>${r.reviewer || REVIEWERS[dept] || dept} · ${fmtDate(r.reviewed_at)}</small></span>`;
-    if (r.approved === false) return html`<span class="e-stamp rejected">一票否决退回<small>${r.reviewer || REVIEWERS[dept] || dept}</small></span>`;
+    if (r.approved === true) return html`<span class="e-stamp approved">${dept === '财务部' ? '末位核算通过' : '电子会签同意'}<small>${displayActor(r.reviewer) || REVIEWERS[dept] || dept} · ${fmtDate(r.reviewed_at)}</small></span>`;
+    if (r.approved === false) return html`<span class="e-stamp rejected">一票否决退回<small>${displayActor(r.reviewer) || REVIEWERS[dept] || dept}</small></span>`;
     return html`<span class="e-stamp pending">待会签<small>${REVIEWERS[dept] || dept}</small></span>`;
   };
   const stockTag = (group, field) => {
@@ -773,7 +774,7 @@ export function openOfficialFormModal(ecn) {
             </tr>
             <tr>
               <th>发起单位/人</th>
-              <td>${ecn.initiator_department} · ${ecn.initiator_actor}</td>
+              <td>${displayDept(ecn.initiator_department)} · ${displayActor(ecn.initiator_actor)}</td>
               <th>变更场景</th>
               <td>${SCENARIOS[ecn.change_scenario] || ecn.change_scenario}</td>
               <th>版本演进</th>
@@ -819,25 +820,25 @@ export function openOfficialFormModal(ecn) {
               <td><b>成品（业务部）</b></td>
               <td>库存：<b class="mono">${fmtNum(inv.finished_goods_sales?.stock_qty)}</b> ${stockTag('finished_goods_sales', 'stock_qty')}</td>
               <td>在制：<b class="mono">${display(inv.finished_goods_sales?.wip_qty_detail ?? inv.finished_goods_sales?.wip_qty_total)}</b> ${stockTag('finished_goods_sales', 'wip_qty_total')}</td>
-              <td>${display(inv.finished_goods_sales?.stock_note)} · 担当：${display(inv.finished_goods_sales?.pic_name)}</td>
+              <td>${display(inv.finished_goods_sales?.stock_note)} · 担当：${displayActor(inv.finished_goods_sales?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>半成品（计划部）</b></td>
               <td>库存：<b class="mono">${fmtNum(inv.semi_finished_pmc?.stock_qty)}</b> ${stockTag('semi_finished_pmc', 'stock_qty')}</td>
               <td>在制：<b class="mono">${fmtNum(inv.semi_finished_pmc?.wip_qty)}</b> ${stockTag('semi_finished_pmc', 'wip_qty')}</td>
-              <td>担当：${display(inv.semi_finished_pmc?.pic_name)}</td>
+              <td>担当：${displayActor(inv.semi_finished_pmc?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>材料（仓库）</b></td>
               <td>材料：<span class="mono">${display(inv.material_warehouse?.material_name)}</span></td>
               <td>现存：<b class="mono">${fmtNum(inv.material_warehouse?.stock_qty)}</b> ${stockTag('material_warehouse', 'stock_qty')}</td>
-              <td>担当：${display(inv.material_warehouse?.pic_name)}</td>
+              <td>担当：${displayActor(inv.material_warehouse?.pic_name)}</td>
             </tr>
             <tr>
               <td><b>材料（采购部）</b></td>
               <td>在途：<b class="mono">${fmtNum(inv.material_purchasing?.in_transit_qty)}</b> ${stockTag('material_purchasing', 'in_transit_qty')}</td>
               <td>已下单在制：<b class="mono">${fmtNum(inv.material_purchasing?.ordered_wip_qty)}</b> ${stockTag('material_purchasing', 'ordered_wip_qty')}</td>
-              <td>${display(inv.material_purchasing?.material_name || inv.material_purchasing?.ordered_note)} · 担当：${display(inv.material_purchasing?.pic_name)}</td>
+              <td>${display(inv.material_purchasing?.material_name || inv.material_purchasing?.ordered_note)} · 担当：${displayActor(inv.material_purchasing?.pic_name)}</td>
             </tr>
           </tbody>
         </table>
@@ -865,19 +866,19 @@ export function openOfficialFormModal(ecn) {
           </tbody>
         </table>
 
-        <div class="yl-sec-bar">三、 副总经理最终核准 & 开发部 ECN 正式发行</div>
+        <div class="yl-sec-bar">三、 变更总负责人最终核准 & 开发部 ECN 正式发行</div>
         <table class="yl-tbl">
           <tbody>
             <tr>
-              <th width="14%">副总最终核准</th>
+              <th width="14%">总负责人核准</th>
               <td width="36%">
                 决定：<b>${fa.decision || '待核准'}</b>
                 ${fa.execution_mode ? ` · 执行方式：${fa.execution_mode}` : ''}
                 ${fa.cost_borne_by_company != null ? ` · 公司承担费用：${fa.cost_borne_by_company ? '是' : '否'}` : ''}
               </td>
-              <th width="14%">副总电子签章</th>
+              <th width="14%">负责人电子签章</th>
               <td width="36%">
-                ${fa.decision ? html`<span class="e-stamp ${fa.decision === '同意变更' ? 'approved' : 'rejected'}">${fa.decision}<small>${fa.approver || '方总'} · ${fmtDate(fa.approved_at)}</small></span>` : html`<span class="e-stamp pending">待副总核准</span>`}
+                ${fa.decision ? html`<span class="e-stamp ${fa.decision === '同意变更' ? 'approved' : 'rejected'}">${fa.decision}<small>${displayActor(fa.approver) || '小方（总负责人）'} · ${fmtDate(fa.approved_at)}</small></span>` : html`<span class="e-stamp pending">待总负责人核准</span>`}
               </td>
             </tr>
             <tr>
@@ -888,7 +889,7 @@ export function openOfficialFormModal(ecn) {
               </td>
               <th>开发部三级签章</th>
               <td>
-                核准：<b>${display(rel.dev_dept_approver)}</b> · 审核：<b>${display(rel.dev_dept_reviewer)}</b> · 经办：<b>${display(rel.dev_dept_operator)}</b>
+                核准：<b>${displayActor(rel.dev_dept_approver)}</b> · 审核：<b>${displayActor(rel.dev_dept_reviewer)}</b> · 经办：<b>${displayActor(rel.dev_dept_operator)}</b>
                 <div class="tiny dim">发行时间：${fmtTime(rel.released_at)}</div>
               </td>
             </tr>
@@ -912,7 +913,7 @@ export function openOfficialFormModal(ecn) {
               const disp = disps[idx];
               return html`<tr>
                 <td><b>${unit}</b>（${SIGNOFF_DEPT[unit] || unit}）</td>
-                <td>${s.signed ? html`<span class="c-green">✔ ${s.signer || '已签收'}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
+                <td>${s.signed ? html`<span class="c-green">✔ ${displayActor(s.signer) || '已签收'}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
                 <td>
                   ${display(s.execution_feedback)}
                   ${ev ? html`<div class="tiny mono mt4">工单 <b>${ev.work_order}</b> · 实产图号 <b>${ev.actual_version}</b> · 凭证 <b>${ev.voucher_no}</b></div>` : ''}

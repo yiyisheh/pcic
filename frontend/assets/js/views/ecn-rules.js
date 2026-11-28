@@ -1,7 +1,7 @@
 // 三条开放设计规则：① 退回修改重审 Diff ② SLA 超时升级与代办授权 ③ 三个 100% 结案门禁
 import { GET, POST, ecnUrl, enc, rules } from '../api.js';
 import { state, isRole } from '../state.js';
-import { CHANGE_TYPES, REVIEWERS, STATES, TRIGGER_OPTIONS, TRIGGERS } from '../constants.js';
+import { CHANGE_TYPES, REVIEWERS, STATES, TRIGGER_OPTIONS, TRIGGERS, displayActor, displayDept } from '../constants.js';
 import { html, raw, icon, mount, delegate, act, openModal, opts, fmtTime, toLocalInput, toIso, empty, toast } from '../ui.js';
 import { diffTable, gatesView, clockView } from '../components.js';
 
@@ -49,7 +49,7 @@ export async function render(root, { ecn, closure, clock, reload, rawEcn }) {
 
   <section class="card mb12">
     <div class="card-h"><h3>${icon('bell')}规则 2 · SLA 超时催办 / 逐级升级 & 不在岗授权代办</h3>
-      <span class="sub">${ecn.urgency === 'URGENT' ? '紧急' : '常规'} SLA ${slaHours}h：≥75% 催办 → 超时 1 级升级（主管 + PMC）→ 超 2 倍升级副总；后台每 60s 自动扫描</span></div>
+      <span class="sub">${ecn.urgency === 'URGENT' ? '紧急' : '常规'} SLA ${slaHours}h：≥75% 催办 → 超时 1 级升级（主管 + PMC）→ 超 2 倍升级对应人类负责人（变更总负责人）；后台每 60s 自动扫描</span></div>
     <div class="card-b">${clockView(clock)}</div>
     <div class="card-b grid g2">
       <div class="col">
@@ -58,7 +58,7 @@ export async function render(root, { ecn, closure, clock, reload, rawEcn }) {
           ${tasks.map(([t, at]) => {
             const deadline = new Date(new Date(at).getTime() + slaHours * 3600e3);
             const pct = Math.min(300, ((Date.now() - new Date(at).getTime()) / (slaHours * 3600e3)) * 100);
-            return html`<tr><td><b>${t}</b></td><td>${REVIEWERS[t] || t}</td><td class="mono tiny">${fmtTime(at)}</td><td class="mono tiny">${fmtTime(deadline)}</td>
+            return html`<tr><td><b>${displayDept(t)}</b></td><td>${displayActor(REVIEWERS[t] || t)}</td><td class="mono tiny">${fmtTime(at)}</td><td class="mono tiny">${fmtTime(deadline)}</td>
               <td><span class="badge ${pct > 100 ? 'b-red' : pct >= 75 ? 'b-amber' : 'b-green'}">${pct.toFixed(0)}%</span></td></tr>`;
           })}</tbody></table>` : empty(evaluating ? '无待处理节点' : '审批计时已结束', 'clock')}
         <form class="row wrap mt8" id="sla-form"><span class="small dim">模拟检查时间 = 现在 +</span>
@@ -69,12 +69,12 @@ export async function render(root, { ecn, closure, clock, reload, rawEcn }) {
       <div class="col">
         <div class="section-title">${icon('bell')}催办 / 升级事件 (${(ecn.sla_events || []).length})</div>
         ${(ecn.sla_events || []).length ? html`<div class="table-wrap"><table class="tbl compact"><thead><tr><th>节点</th><th>类型</th><th>级别</th><th>通知</th><th>处理人</th><th>截止</th></tr></thead><tbody>
-          ${[...ecn.sla_events].reverse().map((e) => html`<tr class="${e.level >= 2 ? 'row-danger' : e.level ? 'row-warn' : ''}"><td><b>${e.task}</b><div class="tiny mute">v${e.version}</div></td>
+          ${[...ecn.sla_events].reverse().map((e) => html`<tr class="${e.level >= 2 ? 'row-danger' : e.level ? 'row-warn' : ''}"><td><b>${displayDept(e.task)}</b><div class="tiny mute">v${e.version}</div></td>
             <td><span class="badge ${e.type === 'REMINDER' ? 'b-amber' : 'b-red'}">${e.type === 'REMINDER' ? '催办' : '升级'}</span></td><td class="mono">L${e.level}</td>
-            <td class="small">${(e.recipients || []).join('、')}</td><td>${e.assignee}</td><td class="mono tiny">${fmtTime(e.deadline)}</td></tr>`)}</tbody></table></div>` : empty('暂无 SLA 事件', 'bell')}
+            <td class="small">${(e.recipients || []).map((r) => (r === '副总经理' ? '变更总负责人（对应业务线负责人）' : r)).join('、')}</td><td>${displayActor(e.assignee)}</td><td class="mono tiny">${fmtTime(e.deadline)}</td></tr>`)}</tbody></table></div>` : empty('暂无 SLA 事件', 'bell')}
         <div class="section-title mt12">${icon('user')}代办授权 (${(ecn.delegations || []).length})</div>
         ${(ecn.delegations || []).length ? html`<table class="tbl compact"><thead><tr><th>节点</th><th>原处理人 → 代办人</th><th>原因</th><th>有效期</th></tr></thead><tbody>
-          ${ecn.delegations.map((d) => html`<tr><td><b>${d.task}</b></td><td>${d.original_assignee} → <b class="c-accent">${d.delegate_to}</b></td><td class="small">${d.reason}</td>
+          ${ecn.delegations.map((d) => html`<tr><td><b>${displayDept(d.task)}</b></td><td>${displayActor(d.original_assignee)} → <b class="c-accent">${displayActor(d.delegate_to)}</b></td><td class="small">${d.reason}</td>
             <td class="mono tiny">${fmtTime(d.effective_from)}<br>${fmtTime(d.effective_until)}</td></tr>`)}</tbody></table>
           <div class="tiny mute mt8">代办人须通过右上角「自定义身份」以本人姓名 + 原部门登录处理。</div>` : html`<div class="dim small">无</div>`}
       </div>
@@ -82,13 +82,13 @@ export async function render(root, { ecn, closure, clock, reload, rawEcn }) {
   </section>
 
   <section class="card">
-    <div class="card-h"><h3>${icon('target')}规则 3 · 三个 100% 结案门禁</h3><span class="sub">${cfg.closure?.rule_reference || 'YL-SL3-001 §5.6'} · 授权：${(cfg.closure?.authorized_roles || []).join(' / ')}</span>
+    <div class="card-h"><h3>${icon('target')}规则 3 · 三个 100% 结案门禁</h3><span class="sub">${cfg.closure?.rule_reference || 'YL-SL3-001 §5.6'} · 授权：${(cfg.closure?.authorized_roles || ['品质部', 'QC', '副总经理']).map(displayDept).join(' / ')}</span>
       <span class="tools">${closure?.can_close ? html`<span class="badge lg b-green">门禁全部通过</span>` : html`<span class="badge lg b-red">未满足</span>`}</span></div>
     <div class="card-b">${gatesView(ecn, closure)}
       ${(closure?.reasons || []).some((r) => r.gate === 'WORKFLOW_STATE') ? html`<div class="callout warn mt12">${icon('alert')}<div>尚未进入品质追踪阶段。</div></div>` : ''}</div>
     <div class="card-f">${ecn.status === 'CLOSED_ARCHIVED' ? html`<span class="badge b-green">${icon('archive')}已于 ${fmtTime(ecn.closed_at)} 结案归档</span>`
       : html`<button class="btn btn-success" data-act="close" ${raw(canClose ? '' : 'disabled')}>${icon('archive')}品质部一键结案归档</button>
-        <span class="small dim">${closure?.can_close && !canClose ? '需切换为品质部 / 副总经理' : ''}</span>`}</div>
+        <span class="small dim">${closure?.can_close && !canClose ? '需切换为品质部 / 变更总负责人' : ''}</span>`}</div>
   </section>`);
 
   /* ---- Rule 1 ---- */
@@ -143,8 +143,8 @@ export async function render(root, { ecn, closure, clock, reload, rawEcn }) {
   delegate(root, 'click', '[data-act="delegate"]', async () => {
     const done = await openModal({
       title: '不在岗授权代办', icon: 'user', submitText: '授权',
-      body: html`<div class="callout info mb12 small">${icon('info')}<div>须由节点所属部门本人或副总经理发起；当前身份：${state.role.dept} · ${state.role.actor}</div></div>
-        <div class="form-grid"><div class="field"><label>审批节点</label><select class="select" name="task">${opts(tasks.map(([t]) => t), tasks.find(([t]) => t === state.role.dept)?.[0])}</select></div>
+      body: html`<div class="callout info mb12 small">${icon('info')}<div>须由节点所属部门本人或变更总负责人发起；当前身份：${displayDept(state.role.dept)} · ${displayActor(state.role.actor)}</div></div>
+        <div class="form-grid"><div class="field"><label>审批节点</label><select class="select" name="task">${opts(tasks.map(([t]) => [t, displayDept(t)]), tasks.find(([t]) => t === state.role.dept)?.[0])}</select></div>
         <div class="field"><label>代办人</label><input class="input" name="delegate_to" placeholder="如 张代理"></div>
         <div class="field"><label>生效</label><input class="input" type="datetime-local" name="from" value="${toLocalInput(new Date())}"></div>
         <div class="field"><label>截止</label><input class="input" type="datetime-local" name="until" value="${toLocalInput(new Date(Date.now() + 48 * 3600e3))}"></div>
