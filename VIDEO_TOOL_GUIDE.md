@@ -1,8 +1,8 @@
 # PCIC 演示视频自动化录制工具链指南（AI 交接文档）
 
 > **适用对象**：接手本项目的下一位 AI 助手或开发者  
-> **核心脚本**：`e:\work\pcic\tmp\build_live_cursor_video.py`  
-> **当前成品**：`e:\work\pcic\PCIC_演示视频_实操版.mp4`（1920×1080 · 30fps · 142.7s · 白天主题 · 无配音待审版）
+> **核心脚本**：`tools/demo-video/build_live_cursor_video.py`（用法见 [tools/demo-video/README.md](tools/demo-video/README.md)）  
+> **当前成品**：默认输出 `tmp/demo-video/PCIC_演示视频_实操版.mp4`（1920×1080 · 30fps · 142.7s · 白天主题 · 无配音待审版）
 
 ---
 
@@ -38,9 +38,9 @@
 
 ---
 
-## 3. 核心脚本 `tmp/build_live_cursor_video.py` 工具 API 速查
+## 3. 核心脚本 `tools/demo-video/build_live_cursor_video.py` 工具 API 速查
 
-脚本已完全自包含（无外部本地模块依赖，直接导入 `backend.main.create_app` 启动临时本地后端 `127.0.0.1:8789` 及独立测试库 `tmp/live_video/demo_live.sqlite3`）。
+脚本已完全自包含（无外部本地模块依赖，直接导入 `backend.main.create_app` 启动临时本地后端 `127.0.0.1:8789` 及独立测试库 `tmp/demo-video/demo_live.sqlite3`）。
 
 ### 3.1 后端辅助函数
 - `start_backend()`：后台线程启动 FastAPI，自动清理并重建 `demo_live.sqlite3`。
@@ -89,16 +89,16 @@
 
 ```powershell
 # 1. 重新录制并生成完整 1080p MP4（约 2.5 分钟）
-python -u e:/work/pcic/tmp/build_live_cursor_video.py
+python -u tools/demo-video/build_live_cursor_video.py
 
 # 2. 查看视频分辨率、帧率与时长
-ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,duration -of default=noprint_wrappers=1 e:/work/pcic/PCIC_演示视频_实操版.mp4
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,duration -of default=noprint_wrappers=1 tmp/demo-video/PCIC_演示视频_实操版.mp4
 
 # 3. 抽帧生成全片 4x3 缩略图拼图用于视觉质检
-ffmpeg -y -i e:/work/pcic/PCIC_演示视频_实操版.mp4 -vf "fps=1/11,scale=480:270,tile=4x3" -frames:v 1 e:/work/pcic/tmp/live_video/verify_grid.png
+ffmpeg -y -i tmp/demo-video/PCIC_演示视频_实操版.mp4 -vf "fps=1/11,scale=480:270,tile=4x3" -frames:v 1 tmp/demo-video/verify_grid.png
 
 # 4. 定点抽帧检查指定时间段（例如 44s~76s）
-ffmpeg -y -ss 44 -t 32 -i e:/work/pcic/PCIC_演示视频_实操版.mp4 -vf "fps=1/4,scale=640:360,tile=4x2" -frames:v 1 e:/work/pcic/tmp/live_video/verify_act2.png
+ffmpeg -y -ss 44 -t 32 -i tmp/demo-video/PCIC_演示视频_实操版.mp4 -vf "fps=1/4,scale=640:360,tile=4x2" -frames:v 1 tmp/demo-video/verify_act2.png
 ```
 
 ---
