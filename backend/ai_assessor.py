@@ -19,6 +19,83 @@ OLD_STOCK_SWITCH_PLAN = [
 ]
 
 
+def compute_switch_plan(tx, ecn):
+    materials = list(dict.fromkeys([*ecn.added_material_codes, *ecn.changed_material_codes]))
+    product = product_of(ecn)
+    orders = [
+        row for row in tx.all("work_order")
+        if row["factory_id"] == ecn.factory_id and (not product or row["product_code"] == product)
+    ]
+    orders.sort(key=lambda r: (r["start"], r["work_order_id"]))
+    first_wo = orders[0]["work_order_id"] if orders else (ecn.switch_condition_value or "待排产首单")
+    total_demand = ecn.order_qty if ecn.order_qty is not None else sum(row["quantity"] for row in orders)
+    daily_consumption = max(100, round(total_demand / max(1, len(orders) or 1)))
+    old_warehouse_qty = ecn.inventory_query.material_warehouse.stock_qty or 0
+    old_po_wip_qty = ecn.inventory_query.material_purchasing.ordered_wip_qty or 0
+    old_total_qty = old_warehouse_qty + old_po_wip_qty
+    runout_days = round(old_total_qty / daily_consumption, 1) if daily_consumption else 0.0
+    pos = [
+        row for row in tx.all("po")
+        if row["factory_id"] == ecn.factory_id and row["item_id"] in materials and row["state"] == "IN_TRANSIT"
+    ]
+    new_in_transit_qty = sum(row["quantity"] for row in pos)
+    lead_time_days = max((row["lead_time_days"] for row in pos), default=3 if materials else 0)
+    trigger = ecn.change_trigger or ""
+    safety_block = trigger in {"安规法规", "REGULATION_REQ", "量产品质异常", "MASS_PROD_ISSUE"}
+    shortage_before_arrival = not safety_block and bool(materials) and runout_days < lead_time_days
+    if safety_block:
+        strategy = "IMMEDIATE_FREEZE_AND_PROCURE"
+        strategy_label = "立即冻结旧料并加急采新料（安规/品质禁发）"
+        summary = (
+            f"变更原因为安规/量产品质异常，旧料（现存+在制共 {old_total_qty} 件）严禁继续投产消耗；"
+            f"须立即冻结并停止旧料，同步加急采购新料（周期 {lead_time_days} 天），首张适用工单 {first_wo} 待新料 IQC 放行后领用。"
+        )
+        recommended_sequence = ["立即冻结并停止补购旧料", "紧急采购新料并跟踪 IQC", f"首张适用工单 ({first_wo}) 领用新料"]
+    elif shortage_before_arrival:
+        strategy = "PROCURE_NEW_FIRST_THEN_STOP_OLD"
+        strategy_label = "先采新料到货确认、再停旧料（防断料停线）"
+        summary = (
+            f"供求缺口预警：旧料可用天数约 {runout_days} 天（可用量 {old_total_qty} 件，日均需求 {daily_consumption} 件），"
+            f"短于新料采购前置期 {lead_time_days} 天！若先停旧料将导致产线断料停线，"
+            f"建议【先启动新料采购 → 新料到货检验合格后再停止旧料补购 → 首张适用工单 {first_wo} 切换领用】。"
+        )
+        recommended_sequence = ["先行下单采购新料（防断料）", "新料到货放行后停止旧料", f"首张适用工单 ({first_wo}) 领用新料"]
+    else:
+        strategy = "STOP_OLD_AND_NATURAL_CONSUME"
+        strategy_label = "停止补购旧料、自然消耗后切换新料（Use-up 经济切换）"
+        summary = (
+            f"旧料存量（仓库 {old_warehouse_qty} + 采购在制 {old_po_wip_qty} = {old_total_qty} 件，可支撑约 {runout_days} 天）"
+            f"充足且覆盖新料采购周期 {lead_time_days} 天（新料在途 {new_in_transit_qty} 件）；"
+            f"可先停止补购旧料，同步安排新料到货，并在首张适用工单 {first_wo} 达标时领用新料。"
+        )
+        recommended_sequence = ["停止补购旧料", "开始采购新料", f"首张适用工单 ({first_wo}) 领用新料"]
+    steps = [
+        {**OLD_STOCK_SWITCH_PLAN[0], "recommended_order": 2 if shortage_before_arrival else 1,
+         "dynamic_note": f"旧料合计 {old_total_qty} 件（可撑 {runout_days} 天）"},
+        {**OLD_STOCK_SWITCH_PLAN[1], "recommended_order": 1 if shortage_before_arrival else 2,
+         "dynamic_note": f"新料采购周期 {lead_time_days} 天，在途 {new_in_transit_qty} 件"},
+        {**OLD_STOCK_SWITCH_PLAN[2], "recommended_order": 3,
+         "first_applicable_work_order": first_wo,
+         "dynamic_note": f"首张适用工单：{first_wo}（总需求 {total_demand} 件）"},
+    ]
+    return {
+        "strategy": strategy,
+        "strategy_label": strategy_label,
+        "summary": summary,
+        "recommended_sequence": recommended_sequence,
+        "first_applicable_work_order": first_wo,
+        "old_stock_total_qty": old_total_qty,
+        "old_warehouse_qty": old_warehouse_qty,
+        "old_po_wip_qty": old_po_wip_qty,
+        "new_in_transit_qty": new_in_transit_qty,
+        "total_demand_qty": total_demand,
+        "daily_consumption_qty": daily_consumption,
+        "old_stock_runout_days": runout_days,
+        "new_material_lead_time_days": lead_time_days,
+        "steps": steps,
+    }
+
+
 def advice(explanation, references, confidence=1.0, **values):
     return {**values, "explanation": explanation, "confidence": confidence,
             "rule_references": references}
@@ -254,11 +331,13 @@ def validate_and_aggregate_ecn(tx, ecn):
         percent = impact["increase_pct"]
         warn("PURCHASE_PRICE_CHANGED", f"采购单价变动 {impact['unit_delta_rmb']:.2f} 元"
              + (f"（{percent:+.2f}%）。" if percent is not None else "。"), REVIEW_RULE)
+    switch_analysis = compute_switch_plan(tx, candidate_form)
     return advice(
         inferred.get("inference_explanation", "校验表头和纸质库存，并与 WMS、ERP、MES 按料号归集。"),
         [source, REVIEW_RULE, "WMS", "ERP", "MES"], confidence=0.95 if inferred else 1.0,
         missing_fields=missing, header_candidates=candidates, suppliers=suppliers,
-        inventory_checks=inventory_checks, old_stock_switch_plan=OLD_STOCK_SWITCH_PLAN,
+        inventory_checks=inventory_checks, old_stock_switch_plan=switch_analysis["steps"],
+        supply_demand_analysis=switch_analysis,
         inventory_candidates=inventory_candidates(tx, candidate_form), warnings=warnings, cost_impact=impact,
     )
 

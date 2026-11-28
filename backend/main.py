@@ -284,8 +284,10 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
     @app.get("/api/ecns/{ecn_id}/sla")
     def list_sla(ecn_id: str, tx: Reader, desensitize: bool = False):
         ecn = tx.ecn(ecn_id)
+        switch_analysis = ai.compute_switch_plan(tx, ecn)
         return view(tx, {"events": ecn.sla_events, "delegations": ecn.delegations,
-                         "old_stock_switch_plan": ai.OLD_STOCK_SWITCH_PLAN,
+                         "old_stock_switch_plan": switch_analysis["steps"],
+                         "supply_demand_analysis": switch_analysis,
                          **workflow.workflow_clock(ecn)}, desensitize)
 
     @app.post("/api/ecns/{ecn_id}/sla/check", dependencies=HUMAN_ACTION)

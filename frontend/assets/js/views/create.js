@@ -225,8 +225,8 @@ export function ecnFormBody(v = {}, { ecns = [], customers = [], isNew = true } 
     <div class="field full"><label>变更场景</label><div class="radio-cards">
       ${Object.entries(SCENARIOS).map(([key, label]) => html`<label class="radio-card"><input type="radio" name="change_scenario" value="${key}" ${raw((v.change_scenario || 'IN_PRODUCTION') === key ? 'checked' : '')}>
         <span><b>${label}</b><small>${key === 'REPEAT_ORDER' ? '必须关联原产品、历史 ECN 与原产品版本，形成版本演进链' : '量产过程中的设计/工艺/包装变更'}</small></span></label>`)}</div></div>
-    <div class="field"><label>关联父 ECN（返单必填）</label><select class="select" name="parent_ecn_id">${opts(parents.map((e) => [e.ecn_id, `${e.ecn_id} · ${e.product_code || ''} ${e.product_version}`]), v.parent_ecn_id, { empty: '无' })}</select></div>
-    <div class="field"><label>原产品版本</label><input class="input mono" name="base_product_version" value="${v.base_product_version || ''}" placeholder="选择父 ECN 自动带出"></div>
+    <div class="field"><label>关联父 ECN（若有历史 ECN 则选填）</label><select class="select" name="parent_ecn_id">${opts(parents.map((e) => [e.ecn_id, `${e.ecn_id} · ${e.product_code || ''} ${e.product_version}`]), v.parent_ecn_id, { empty: '无（首次从存量老品基线返单）' })}</select></div>
+    <div class="field"><label>原产品版本（返单必填）</label><input class="input mono" name="base_product_version" value="${v.base_product_version || ''}" placeholder="如 V1.0（选择父 ECN 自动带出）"></div>
     <div class="field"><label>新产品版本</label><input class="input mono" name="product_version" value="${v.product_version || ''}" placeholder="如 V2.1"></div>
     <div class="field"><label>切换条件</label><select class="select" name="switch_condition_type">${opts(SWITCH_TYPES, v.switch_condition_type, { empty: '未定' })}</select></div>
     <div class="field"><label>切换条件值</label><input class="input mono" name="switch_condition_value" value="${v.switch_condition_value || ''}" placeholder="订单号 / 批次号 / YYYY-MM-DD"></div>
@@ -310,18 +310,29 @@ export async function openCreateModal(ecns) {
     onMount: (form) => {
       wireParent(form, list);
       const msgBox = form.querySelector('[data-import-msg]');
-      const showImportStatus = (sourceName, count) => {
+      const showImportStatus = (sourceName, count, rawSnapshot) => {
+        form._importEvidence = {
+          import_source_file: sourceName,
+          imported_at: new Date().toISOString(),
+          raw_snapshot: rawSnapshot,
+          header_raw: {
+            customer_on_paper: rawSnapshot.customer_name || '',
+            product_code_on_paper: rawSnapshot.product_code || '',
+            customer_part_no_on_paper: rawSnapshot.customer_part_no || '',
+            apply_date: rawSnapshot.apply_date || today(),
+          },
+        };
         if (!msgBox) return;
         msgBox.className = 'import-status mt8 callout success';
-        msgBox.innerHTML = String(html`${icon('checkc')}<div>已从 <b>${sourceName}</b> 自动解析并映射 <b>${count}</b> 项 YL-RD4-001 结构化字段（人工可任意复核修改后创建草稿）。</div>`);
+        msgBox.innerHTML = String(html`${icon('checkc')}<div>已从 <b>${sourceName}</b> 自动解析并映射 <b>${count}</b> 项 YL-RD4-001 结构化字段，<b>原表原始快照已留存备查</b>（人工核对确认后创建草稿）。</div>`);
       };
       form.querySelectorAll('[data-import-preset]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const preset = IMPORT_PRESETS[btn.dataset.importPreset];
           if (!preset) return;
           const count = fillFormWithImport(form, preset.data);
-          showImportStatus(preset.source, count);
-          toast(`已导入 ${preset.source}（共填充 ${count} 项字段）`, 'success');
+          showImportStatus(preset.source, count, preset.data);
+          toast(`已导入 ${preset.source}（共填充 ${count} 项字段，原表已留存）`, 'success');
         });
       });
       form.querySelector('[data-import-tpl="download"]')?.addEventListener('click', () => {
@@ -335,8 +346,8 @@ export async function openCreateModal(ecns) {
           const text = await file.text();
           const parsed = parseImportedText(text);
           const count = fillFormWithImport(form, parsed);
-          showImportStatus(file.name, count);
-          toast(`成功从 ${file.name} 导入 ${count} 项字段`, 'success');
+          showImportStatus(file.name, count, parsed);
+          toast(`成功从 ${file.name} 导入 ${count} 项字段（原表快照已留存）`, 'success');
         } catch (err) {
           toast(`导入解析失败：${err.message || err}`, 'error');
         } finally {
@@ -344,7 +355,14 @@ export async function openCreateModal(ecns) {
         }
       });
     },
-    onSubmit: (data) => POST('/api/ecns', normalizeForm(data)),
+    onSubmit: (data, form) => {
+      const payload = normalizeForm(data);
+      if (form?._importEvidence) {
+        payload.source_pdf = form._importEvidence.import_source_file;
+        payload.source_evidence = form._importEvidence;
+      }
+      return POST('/api/ecns', payload);
+    },
   });
 }
 

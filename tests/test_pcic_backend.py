@@ -618,3 +618,53 @@ def test_frontend_static_files_are_served(client):
                 assert (path.parent / target).resolve().is_file(), f"{path.name} -> {target}"
     assert client.get("/assets/js/missing.js").status_code == 404
     assert client.get("/api/ecns").status_code == 200
+
+
+def test_repeat_order_without_parent_ecn_and_derived_part_and_dynamic_switch_plan(client):
+    # 1. 首次从存量老品基线返单（无系统内历史 parent_ecn_id）+ 留存 Excel 导入原表快照
+    first_repeat = new_ecn(
+        client, "REPEAT-NO-PARENT",
+        change_scenario="REPEAT_ORDER",
+        product_code="KT0469",
+        base_product_version="V1.0",
+        product_version="V1.1",
+        parent_ecn_id=None,
+        source_pdf="ERP_返单导出_KT0469.csv",
+        source_evidence={"import_source_file": "ERP_返单导出_KT0469.csv",
+                         "header_raw": {"customer_on_paper": "三拓科技"}},
+    )
+    assert first_repeat["change_scenario"] == "REPEAT_ORDER"
+    assert first_repeat["parent_ecn_id"] is None
+    assert first_repeat["source_pdf"] == "ERP_返单导出_KT0469.csv"
+
+    # 2. 衍生型号返单（KT0469-B 关联父单 HIST-KT0469-11）允许通过
+    derived_repeat = new_ecn(
+        client, "REPEAT-DERIVED",
+        change_scenario="REPEAT_ORDER",
+        product_code="KT0469-B",
+        base_product_version="V1.1",
+        product_version="V2.0",
+        parent_ecn_id="HIST-KT0469-11",
+    )
+    assert derived_repeat["product_code"] == "KT0469-B"
+
+    # 3. 新旧料供求关系动态切换顺序验证：
+    # (a) 三拓合格证单 (CERTIFICATE)：旧料为0，新料采购周期3天 -> 推荐先采新料防断料 (PROCURE_NEW_FIRST_THEN_STOP_OLD)
+    cert_val = call(client, "POST", url(CERTIFICATE, "/assessments/validation"))
+    cert_sd = cert_val["supply_demand_analysis"]
+    assert cert_sd["strategy"] == "PROCURE_NEW_FIRST_THEN_STOP_OLD"
+    assert cert_sd["first_applicable_work_order"] == "WO-001"
+    assert cert_sd["steps"][1]["recommended_order"] == 1  # 开始采购新料排第1
+
+    # (b) 山泽纸箱单 (CARTON)：旧料采购在制 1200 只（可撑 3.2 天 > 新料周期 2 天）-> 推荐先停补购旧料、自然消耗 (STOP_OLD_AND_NATURAL_CONSUME)
+    carton_val = call(client, "POST", url(CARTON, "/assessments/validation"))
+    carton_sd = carton_val["supply_demand_analysis"]
+    assert carton_sd["strategy"] == "STOP_OLD_AND_NATURAL_CONSUME"
+    assert carton_sd["first_applicable_work_order"] == "WO-002"
+    assert carton_sd["steps"][0]["recommended_order"] == 1  # 停止补购旧料排第1
+
+    # (c) 安规法规触发 -> 立即冻结旧料并加急采新料 (IMMEDIATE_FREEZE_AND_PROCURE)
+    reg_ecn = new_ecn(client, "REG-SWITCH", change_trigger="安规法规", changed_material_codes=["BOX-SZ-380"])
+    reg_sla = call(client, "GET", url(reg_ecn["ecn_id"], "/sla"))
+    assert reg_sla["supply_demand_analysis"]["strategy"] == "IMMEDIATE_FREEZE_AND_PROCURE"
+

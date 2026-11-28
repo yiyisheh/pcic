@@ -50,9 +50,16 @@ def validate_lineage(tx, ecn):
         parent = tx.ecn(ecn.parent_ecn_id)
         parent_product = identity(parent.model_dump())["product_code"]
         product = identity(ecn.model_dump())["product_code"]
-        if (ecn.parent_ecn_id == ecn.ecn_id or parent_product != product
+        same_or_derived = bool(
+            product and parent_product and (
+                product == parent_product
+                or product.startswith(f"{parent_product}-")
+                or parent_product.startswith(f"{product}-")
+            )
+        )
+        if (ecn.parent_ecn_id == ecn.ecn_id or not same_or_derived
                 or not parent.product_version or parent.product_version != ecn.base_product_version):
-            raise DomainError("原 ECN、产品和历史版本必须一致", 422)
+            raise DomainError("原 ECN、产品（或派生型号）和历史版本必须一致", 422)
         visited = {ecn.ecn_id}
         while parent:
             if parent.ecn_id in visited:

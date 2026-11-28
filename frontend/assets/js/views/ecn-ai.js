@@ -10,24 +10,24 @@ const KINDS = {
   routing: { n: 2, title: '变更类型识别与制度驱动动态路由', sub: '简单/复杂判定 · 必审部门推荐 · YL-SL3-001 条款引用', ico: 'git', draftOnly: true },
   copilot: { n: 3, title: '四维风险量化与存量处置建议', sub: '交期 · 成本 · 质量与检测设备 · 物料齐套 · 处置责任人', ico: 'target', draftOnly: false },
 };
-const DECISION_STYLE = { ACCEPT: ['一键采纳', 'b-green', 'check'], MODIFY: ['修改后采纳', 'b-amber', 'edit'], OVERRIDE: ['驳回并手写意见', 'b-red', 'xcircle'] };
+const DECISION_STYLE = { ACCEPT: ['人工确认录入', 'b-green', 'check'], MODIFY: ['人工核对并修正录入', 'b-amber', 'edit'], OVERRIDE: ['人工驳回并手写决定', 'b-red', 'xcircle'] };
 
 export function render(root, { ecn, reload, rawEcn }) {
   const closed = ecn.status === 'CLOSED_ARCHIVED';
   mount(root, html`
     <div class="ai-hero">
-      <h2>${icon('sparkles')}AI 智能评估与风险 Copilot</h2>
-      <p>AI 基于 YL-SL3-001 制度条款、真实 PDF 原单、WMS/ERP/MES 数据给出可解释建议。每条建议均披露 <b>置信度</b>、<b>推理依据</b> 与 <b>引用条款</b>；
-        业务人员可 <b>一键采纳</b>、<b>修改后采纳</b> 或 <b>驳回并手写意见</b>，所有决定写入审计时间轴。</p>
-      <div class="principles"><span>${icon('eye')}可解释：Confidence · Explanation · Rule References</span><span>${icon('user')}AI 只作参考，人掌握最终决定权</span>
-        <span>${icon('lock')}制度硬规则（B/0 财务必审）不可被 AI 或人工免除</span><span>${icon('history')}全部人工复核留痕可追溯</span></div>
+      <h2>${icon('sparkles')}AI 辅助评估参考（人工清醒决策 · 责任在人）</h2>
+      <p>AI 基于 YL-SL3-001 制度条款、真实 PDF/Excel 原单、WMS/ERP/MES 数据给出<b>非侵入式辅助参考</b>。为杜绝“盲目一键采纳”引发质量事故，系统<b>已禁用无脑一键采纳</b>：
+        业务人员必须在清醒核对后点击<b>「人工核对并录入决定」</b>或<b>「驳回 AI 参考并手写意见」</b>，且必须签署复核理由，最终责任归属签核人。</p>
+      <div class="principles"><span>${icon('eye')}可解释：Confidence · Explanation · Rule References</span><span>${icon('user')}禁绝一键橡皮图章：强制人工核对与手写意见</span>
+        <span>${icon('lock')}制度硬规则（B/0 财务末位必审）不可免除</span><span>${icon('history')}原单快照 vs 人工最终决定全程留痕</span></div>
     </div>
     ${Object.entries(KINDS).map(([kind, meta]) => panel(ecn, kind, meta, closed))}`);
 
   delegate(root, 'click', '[data-gen]', async (e, btn) => {
     const kind = btn.dataset.gen;
     const ok = await act(btn, () => POST(ecnUrl(ecn.ecn_id, `/assessments/${kind}`), undefined, { desens: true }));
-    if (ok) reload(`${KINDS[kind].title}：AI 评估已生成`);
+    if (ok) reload(`${KINDS[kind].title}：AI 辅助参考已生成`);
   });
 
   delegate(root, 'click', '[data-decide]', async (e, btn) => {
@@ -35,18 +35,18 @@ export function render(root, { ecn, reload, rawEcn }) {
     const bar = btn.closest('.decision-bar');
     const opinion = bar.querySelector('textarea').value.trim() || null;
     if (decision === 'OVERRIDE' && !opinion) {
-      toast('驳回 AI 建议必须手写意见', 'warn');
+      toast('驳回 AI 参考必须手写业务判断意见', 'warn');
       bar.querySelector('textarea').focus();
       return;
     }
     if (decision === 'MODIFY') {
       const fresh = state.desensitize ? await rawEcn() : ecn;
       const done = await modifyModal(fresh, kind, opinion);
-      if (done) reload('已修改后采纳 AI 建议（AI_MODIFY 已留痕）');
+      if (done) reload('已完成人工清醒核对并录入决定（审计已留痕）');
       return;
     }
     const ok = await act(btn, () => POST(ecnUrl(ecn.ecn_id, `/assessments/${kind}/review`), { decision, opinion }));
-    if (ok) reload(decision === 'ACCEPT' ? '已一键采纳 AI 建议（AI_ACCEPT 已留痕）' : '已驳回 AI 建议并记录意见（AI_OVERRIDE 已留痕）');
+    if (ok) reload('已驳回 AI 参考并记录人工决定（AI_OVERRIDE 已留痕）');
   });
 }
 
@@ -60,20 +60,19 @@ function panel(ecn, kind, meta, closed) {
     <div class="ai-h"><span class="ai-num">${meta.n}</span>
       <div class="grow"><h3>${meta.title}</h3><div class="sub">${meta.sub} · <span class="mono">POST /assessments/${kind}</span></div></div>
       ${rec ? conf(rec.confidence) : ''}
-      ${current ? decisionBadge(current) : rec ? html`<span class="badge b-violet">待人工复核</span>` : ''}
-      <button class="btn btn-sm ${rec ? '' : 'btn-primary'}" data-gen="${kind}" ${raw(closed ? 'disabled' : '')}>${icon(rec ? 'refresh' : 'sparkles')}${rec ? '重新评估' : '一键 AI 评估'}</button>
+      ${current ? decisionBadge(current) : rec ? html`<span class="badge b-slate">仅供参考 · 待人工核对</span>` : ''}
+      <button class="btn btn-sm" data-gen="${kind}" ${raw(closed ? 'disabled' : '')}>${icon(rec ? 'refresh' : 'sparkles')}${rec ? '重新生成参考' : '生成 AI 参考'}</button>
     </div>
     <div class="ai-body">${rec ? html`${body(kind, rec, ecn)}<div class="mt12">${explain(rec, { label: '总体依据' })}</div>`
-      : empty(closed ? '归档单不可新增评估' : '尚未生成，点击右上角「一键 AI 评估」', 'sparkles')}</div>
+      : empty(closed ? '归档单不可新增评估' : '尚未生成，点击右上角「生成 AI 参考」', 'sparkles')}</div>
     ${rec ? html`<div class="decision-bar">
-      <div class="dec-label">人工复核<b>${effective ? DECISION_STYLE[effective.decision][0] : '未复核'}</b>${effective?.actor ? html`<span>by ${effective.actor}</span>` : ''}</div>
-      <div class="opinion"><textarea class="textarea" placeholder="复核意见（驳回时必填）"></textarea></div>
-      <button class="btn btn-success" data-decide="${kind}:ACCEPT" ${raw(closed || notDraft ? 'disabled' : '')} title="${notDraft ? '表头及路由建议应在提交前复核' : '一键采纳 (ACCEPT)'}">${icon('check')}一键采纳</button>
-      <button class="btn btn-warn" data-decide="${kind}:MODIFY" ${raw(closed || notDraft ? 'disabled' : '')} title="修改后采纳 (MODIFY)">${icon('edit')}修改后采纳</button>
-      <button class="btn btn-outline-danger" data-decide="${kind}:OVERRIDE" ${raw(closed ? 'disabled' : '')} title="驳回并手写意见 (OVERRIDE)">${icon('xcircle')}驳回并手写意见</button>
-      ${notDraft ? html`<div class="tiny mute" style="flex-basis:100%">${icon('lock')} 单据已提交：表头 / 路由建议仅可驳回留痕（采纳须在草稿阶段）</div>` : ''}
+      <div class="dec-label">人工清醒决策<b>${effective ? DECISION_STYLE[effective.decision][0] : '未复核'}</b>${effective?.actor ? html`<span>责任人：${effective.actor}</span>` : ''}</div>
+      <div class="opinion"><textarea class="textarea" placeholder="请填写人工核对依据或驳回理由（必填，确保责任在人）"></textarea></div>
+      <button class="btn btn-warn" data-decide="${kind}:MODIFY" ${raw(closed || notDraft ? 'disabled' : '')} title="${notDraft ? '表头及路由建议应在提交前复核' : '打开人工逐项核对弹窗'}">${icon('edit')}人工逐项核对并录入决定</button>
+      <button class="btn btn-outline-danger" data-decide="${kind}:OVERRIDE" ${raw(closed ? 'disabled' : '')} title="驳回 AI 参考并手写意见 (OVERRIDE)">${icon('xcircle')}驳回参考并手写决定</button>
+      ${notDraft ? html`<div class="tiny mute" style="flex-basis:100%">${icon('lock')} 单据已提交：表头 / 路由参考仅可驳回留痕（录入须在草稿阶段）</div>` : ''}
     </div>` : ''}
-    ${(entry?.human_reviews || []).length ? html`<div class="ai-body" style="border-top:1px solid var(--border)"><div class="section-title">${icon('history')}人工复核记录</div>
+    ${(entry?.human_reviews || []).length ? html`<div class="ai-body" style="border-top:1px solid var(--border)"><div class="section-title">${icon('history')}人工复核责任记录</div>
       <div class="review-log">${entry.human_reviews.map((r) => html`<div class="rl">${decisionBadge(r)}<b>${r.actor}</b>
         <span class="dim">${r.opinion || '—'}</span>
         ${Object.keys(r.applied || {}).length ? html`<span class="chips ml-auto">${Object.entries(r.applied).map(([k, v]) => html`<span class="chip data">${fieldLabel(k)}=${display(typeof v === 'object' && !Array.isArray(v) ? Object.values(v).join('/') : v)}</span>`)}</span>` : ''}</div>`)}</div></div>` : ''}
@@ -117,6 +116,17 @@ function validationBody(rec) {
       }) : empty('未发现合规风险', 'checkc')}
     </div>
   </div>
+  ${rec.supply_demand_analysis ? html`<div class="section-title mt16">${icon('git')}新旧料供求关系与动态切换顺序分析</div>
+    <div class="callout ${rec.supply_demand_analysis.strategy === 'PROCURE_NEW_FIRST_THEN_STOP_OLD' ? 'warn' : rec.supply_demand_analysis.strategy === 'IMMEDIATE_FREEZE_AND_PROCURE' ? 'danger' : 'info'}">
+      ${icon('alert')}
+      <div class="grow">
+        <div class="row wrap"><b>推荐策略：${rec.supply_demand_analysis.strategy_label}</b>
+          <span class="badge b-slate mono">首张适用工单：${rec.supply_demand_analysis.first_applicable_work_order}</span>
+          <span class="badge b-slate">旧料可撑 ${rec.supply_demand_analysis.old_stock_runout_days} 天 vs 新料周期 ${rec.supply_demand_analysis.new_material_lead_time_days} 天</span></div>
+        <div class="small mt8">${rec.supply_demand_analysis.summary}</div>
+        <div class="small mt8"><b>动态执行顺序：</b>${(rec.supply_demand_analysis.recommended_sequence || []).map((s, idx) => `${idx + 1}. ${s}`).join('  →  ')}</div>
+      </div>
+    </div>` : ''}
   ${(rec.inventory_checks || []).length ? html`<div class="section-title mt16">四方库存核查</div>
     <div class="table-wrap"><table class="tbl compact"><thead><tr><th>库存字段</th><th>数量</th><th>核查状态</th></tr></thead>
       <tbody>${rec.inventory_checks.map((row) => html`<tr><td>${fieldLabel(row.item_id)}</td><td>${fmtNum(row.quantity)}</td>
@@ -204,9 +214,10 @@ async function modifyModal(ecn, kind, opinion) {
       </tbody></table><datalist id="pic-list">${REVIEW_DEPTS.map((d) => html`<option value="${({ 工程部: '陈学文', 业务部: '洪佳萍', 计划部: '何巧玲', 生产部: '胡高见', 采购部: '任巧利', 品质部: '王工', 财务部: '孙光阳' })[d]}">${d}</option>`)}</datalist>`;
   }
   return openModal({
-    title: `修改后采纳 · ${KINDS[kind].title}`, icon: 'edit', wide: kind === 'copilot', submitText: '修改后采纳 (MODIFY)', submitClass: 'btn-warn',
-    body: html`${bodyView}<div class="field mt12"><label>复核意见</label><textarea class="textarea" name="opinion">${opinion || ''}</textarea></div>`,
+    title: `人工清醒核对并录入决定 · ${KINDS[kind].title}`, icon: 'edit', wide: kind === 'copilot', submitText: '确认人工核对决定', submitClass: 'btn-warn',
+    body: html`${bodyView}<div class="field mt12"><label>人工核对依据 / 责任签署意见 <span class="req">*</span></label><textarea class="textarea" name="opinion" placeholder="请写明人工核对结论，如：已核对原单图纸第2页，确认客户与品号无误">${opinion || ''}</textarea></div>`,
     onSubmit: (data, form) => {
+      if (!(data.opinion && data.opinion.trim())) throw new Error('必须填写人工核对依据/签署意见，确保责任在人');
       let changes = {};
       if (kind === 'validation') {
         for (const k of ['customer_name', 'customer_id', 'product_code', 'customer_part_no']) {
@@ -223,8 +234,9 @@ async function modifyModal(ecn, kind, opinion) {
           changes[item] = { ...(changes[item] || {}), [p === 'm' ? 'method' : 'disposition_pic']: el.value.trim() };
         }
       }
-      if (!Object.keys(changes).length) throw new Error('未检测到修改；如完全认可请使用「一键采纳」');
-      return POST(ecnUrl(ecn.ecn_id, `/assessments/${kind}/review`), { decision: 'MODIFY', changes, opinion: data.opinion });
+      const decision = Object.keys(changes).length ? 'MODIFY' : 'ACCEPT';
+      const payload = decision === 'MODIFY' ? { decision, changes, opinion: data.opinion } : { decision, opinion: data.opinion };
+      return POST(ecnUrl(ecn.ecn_id, `/assessments/${kind}/review`), payload);
     },
   });
 }

@@ -152,10 +152,12 @@ function renderForm(root, { ecn, reload, rawEcn }) {
   const formNoMissing = ecn.source_evidence && Object.keys(ecn.source_evidence).length && !ecn.source_evidence.form_no_on_paper;
   const pf = (label, value, { key, span = '', mono = false, missing } = {}) => {
     const isMissing = missing ?? (key && (value === null || value === undefined || value === ''));
-    return html`<div class="pf ${span} ${isMissing ? 'missing' : ''}"><div class="pf-k">${label}${isMissing ? html` <span class="badge b-red">漏填</span>` : ''}</div>
+    return html`<div class="pf ${span} ${isMissing ? 'missing' : ''}"><div class="pf-k">${label}${isMissing ? html` <span class="badge b-red">原单留空</span>` : ''}</div>
       <div class="pf-v ${mono ? 'mono' : ''}">${display(value)}</div>
-      ${isMissing && key && inferred[key] ? html`<span class="ai-guess">${icon('sparkles')}AI 候选：${inferred[key]}</span>` : ''}</div>`;
+      ${isMissing && key && inferred[key] ? html`<span class="tiny dim">${icon('info')}AI 识别参考（待人工核对）：${inferred[key]}</span>` : ''}</div>`;
   };
+  const srcEv = ecn.source_evidence || {};
+  const hasRawSource = Boolean(ecn.source_pdf || Object.keys(srcEv).length);
   const editableInv = ecn.status === 'DRAFT' || (EVALUATING.includes(ecn.status) && !ecn.final_approval?.approved_at);
   const items = inventoryItems(ecn);
   mount(root, html`
@@ -199,6 +201,24 @@ function renderForm(root, { ecn, reload, rawEcn }) {
         ${(ecn.attachments || []).length ? html`<div class="table-wrap"><table class="tbl compact"><thead><tr><th>页码</th><th>附件</th></tr></thead><tbody>
           ${ecn.attachments.map((a, i) => html`<tr><td class="mono">${a.page ?? i + 1}</td><td>${a.title || a.name || a.file || JSON.stringify(a)}</td></tr>`)}</tbody></table></div>` : html`<div class="dim small">无附件</div>`}
         </div></div>
+      ${hasRawSource ? html`<div class="card">
+        <div class="card-h"><h3>${icon('file')}原单原始数据留存 vs AI 提取参考对照（人工确认基线）</h3>
+          <span class="sub">左侧为纸质/Excel 原单原始记录（不可篡改），右侧为 AI 辅助提取参考，最终值以人工核对确认为准</span></div>
+        <div class="card-b">
+          <div class="table-wrap"><table class="tbl compact">
+            <thead><tr><th>核对维度</th><th>纸质/Excel 原单原始值（source_evidence）</th><th>AI 辅助提取/总结参考（仅供参考）</th><th>当前系统生效值（人工确认）</th></tr></thead>
+            <tbody>
+              <tr><td><b>来源单据</b></td><td class="mono">${ecn.source_pdf || srcEv.import_source_file || '系统内建单'}</td><td class="small dim">${inferred.inference_explanation || '结构化字段映射'}</td><td><span class="badge b-green">原单已留存</span></td></tr>
+              <tr><td><b>表单编号</b></td><td class="mono">${srcEv.form_no_on_paper === '' ? html`<span class="badge b-red">原单留空</span>` : display(srcEv.form_no_on_paper || ecn.form_code)}</td><td class="mono">YL-RD4-001</td><td class="mono"><b>${ecn.form_code}</b></td></tr>
+              <tr><td><b>客户名称</b></td><td>${srcEv.header_raw?.customer_on_paper ? srcEv.header_raw.customer_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="small">${inferred.customer_name || '—'}</td><td><b>${ecn.customer_name || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
+              <tr><td><b>产品品号</b></td><td class="mono">${srcEv.header_raw?.product_code_on_paper ? srcEv.header_raw.product_code_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="mono">${inferred.product_code || '—'}</td><td class="mono"><b>${ecn.product_code || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
+              <tr><td><b>客户料号</b></td><td class="mono">${srcEv.header_raw?.customer_part_no_on_paper ? srcEv.header_raw.customer_part_no_on_paper : html`<span class="badge b-red">原单表头留空</span>`}</td><td class="mono">${inferred.customer_part_no || '—'}</td><td class="mono"><b>${ecn.customer_part_no || html`<span class="c-amber">待人工核对录入</span>`}</b></td></tr>
+              <tr><td><b>原单副总批示</b></td><td>${srcEv.final_approval ? `${srcEv.final_approval.decision}（${srcEv.final_approval.execution_mode || ''}）` : '—'}</td><td class="small dim">历史纸质批示仅作存档，系统内须待七方会签通过后由副总重新核准</td><td><b>${ecn.final_approval?.approved_at ? ecn.final_approval.decision : '待系统内正式核准'}</b></td></tr>
+            </tbody>
+          </table></div>
+          <details class="snap mt8"><summary class="small">查看完整原单原始 JSON 快照（source_evidence）</summary><pre class="pre small mt8">${JSON.stringify(srcEv, null, 2)}</pre></details>
+        </div>
+      </div>` : ''}
     </div>
     <div class="col gap12">
       <div class="card">
@@ -493,9 +513,14 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
   <div class="mb12">${gatesView(ecn, closure)}</div>
   ${ecn.status === 'QUALITY_TRACKING' && isRole('品质部', 'QC', '副总经理') ? html`<div class="row mb12"><button class="btn btn-success" data-act="close-exec">${icon('archive')}尝试品质结案</button></div>` : ''}
   <section class="card mb12">
-    <div class="card-h"><h3>旧料切换控制点</h3></div>
-    <div class="card-b"><ol>${(clock?.old_stock_switch_plan || []).map((step) => html`<li class="mb8">
-      <b>${step.decision}</b> · ${step.owner}<div class="small dim">${step.condition} · 凭证 ${step.evidence}</div></li>`)}</ol></div>
+    <div class="card-h"><h3>${icon('git')}新旧料供求关系与动态切换控制点</h3>
+      ${clock?.supply_demand_analysis ? html`<span class="sub">推荐策略：<b>${clock.supply_demand_analysis.strategy_label}</b> · 首张适用工单：<b class="mono">${clock.supply_demand_analysis.first_applicable_work_order}</b></span>` : ''}</div>
+    <div class="card-b">
+      ${clock?.supply_demand_analysis ? html`<div class="callout ${clock.supply_demand_analysis.strategy === 'PROCURE_NEW_FIRST_THEN_STOP_OLD' ? 'warn' : clock.supply_demand_analysis.strategy === 'IMMEDIATE_FREEZE_AND_PROCURE' ? 'danger' : 'info'} mb12">
+        ${icon('info')}<div class="grow"><div class="small">${clock.supply_demand_analysis.summary}</div>
+        <div class="small mt4"><b>动态执行顺序：</b>${(clock.supply_demand_analysis.recommended_sequence || []).map((s, idx) => `${idx + 1}. ${s}`).join('  →  ')}</div></div></div>` : ''}
+      <ol>${([...(clock?.old_stock_switch_plan || [])].sort((a, b) => (a.recommended_order || 99) - (b.recommended_order || 99))).map((step) => html`<li class="mb8">
+      <b>${step.decision}</b> · ${step.owner} ${step.dynamic_note ? html`<span class="badge b-slate">${step.dynamic_note}</span>` : ''}<div class="small dim">${step.condition} · 凭证 ${step.evidence}</div></li>`)}</ol></div>
   </section>
   <div class="grid g2">
     <div class="card">
@@ -526,7 +551,7 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
           const sug = suggestions[itemId];
           const done = d.status === 'DISPOSED_COMPLETED';
           return html`<tr class="${done ? 'row-ok' : ''}">
-            <td><b>${fieldLabel(itemId)}</b>${sug && !d.method ? html`<div class="tiny c-violet">AI 建议 ${sug.method} / ${sug.disposition_pic}</div>` : ''}
+            <td><b>${fieldLabel(itemId)}</b>${sug && !d.method ? html`<div class="tiny dim">AI 参考（待人工决定）：${sug.method} / ${sug.disposition_pic}</div>` : ''}
               <div class="tiny mono">${[d.batch_no, d.material_code, d.isolation_location].filter(Boolean).join(' · ')}</div></td>
             <td class="num">${fmtNum(qty)}
               ${d.approved_qty != null ? html`<div class="tiny">已批 ${d.approved_qty} · 已完成 ${d.completed_qty} · 未清 ${d.remaining_qty}</div>` : ''}</td>
@@ -582,10 +607,12 @@ function renderExec(root, { ecn, closure, clock, reload, rawEcn }) {
     const qty = Object.fromEntries(items)[id];
     const suggested = fresh.ai_assessments?.copilot?.recommendation?.disposition_recommendations?.find((row) => row.item_id === id);
     const saved = await openModal({
-      title: `登记处置 · ${fieldLabel(id)}`, icon: 'box', submitText: '保存处置',
-      body: html`<div class="form-grid">
-        <div class="field"><label>处置方式</label><select class="select" name="method">${opts(DISPOSITION_METHODS, d.method || suggested?.method, { empty: '—' })}</select></div>
-        <div class="field"><label>责任人</label><input class="input" name="disposition_pic" value="${d.disposition_pic || suggested?.disposition_pic || ''}"></div>
+      title: `人工登记处置 · ${fieldLabel(id)}`, icon: 'box', submitText: '确认人工处置决定',
+      body: html`
+        ${suggested ? html`<div class="callout info mb12 small">${icon('info')}<div><b>AI 辅助参考（仅供提示，系统不自动预填，须由责任人清醒选择）：</b>推荐「${suggested.method}」· 参考担当「${suggested.disposition_pic}」（依据：${suggested.explanation}）</div></div>` : ''}
+        <div class="form-grid">
+        <div class="field"><label>处置方式（人工必选） <span class="req">*</span></label><select class="select" name="method">${opts(DISPOSITION_METHODS, d.method, { empty: '— 请人工清醒选择 —' })}</select></div>
+        <div class="field"><label>责任人（人工必填） <span class="req">*</span></label><input class="input" name="disposition_pic" value="${d.disposition_pic || ''}" placeholder="请手动输入处置责任人姓名"></div>
         <div class="field"><label>状态</label><select class="select" name="status">${opts(DISPOSITION_STATES, d.status || 'PENDING')}</select></div>
         <div class="field"><label>批次</label><input class="input" name="batch_no" value="${d.batch_no || ''}"></div>
         <div class="field"><label>物料</label><input class="input" name="material_code" value="${d.material_code || ''}"></div>

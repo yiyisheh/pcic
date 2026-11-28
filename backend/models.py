@@ -190,14 +190,16 @@ class ECNForm(BaseModel):
     changed_material_codes: list[str] = Field(default_factory=list)
     added_material_codes: list[str] = Field(default_factory=list)
     order_qty: Quantity | None = None
+    source_pdf: str | None = None
+    source_evidence: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_repeat_order(self):
         if self.change_scenario == "REPEAT_ORDER" and not all(
             value and value.strip()
-            for value in (self.product_code, self.parent_ecn_id, self.base_product_version)
+            for value in (self.product_code, self.base_product_version)
         ):
-            raise ValueError("返单变更必须关联原产品、历史 ECN 和原产品版本")
+            raise ValueError("返单变更必须关联原产品和原产品版本")
         return self
 
 
@@ -224,8 +226,6 @@ class ECN(ECNForm):
     delegations: list[dict[str, Any]] = Field(default_factory=list)
     review_history: list[dict[str, Any]] = Field(default_factory=list)
     revision_history: list[dict[str, Any]] = Field(default_factory=list)
-    source_pdf: str | None = None
-    source_evidence: dict[str, Any] = Field(default_factory=dict)
     closed_at: datetime | None = None
 
     @model_validator(mode="after")
