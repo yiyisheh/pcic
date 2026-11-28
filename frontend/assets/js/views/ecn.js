@@ -82,6 +82,7 @@ export async function render(root, params, ctx) {
         ${ecn.returned_to_actor ? html`<div class="mt8 c-red">${returnRecipient(ecn)}</div>` : ''}
       </div>
       <div class="actions">
+        <button class="btn" data-act="print-form" title="生成标准《YL-RD4-001 工程变更申请/通知单》电子签章归档单（可打印/存 PDF）">${icon('stamp')}YL-RD4-001 电子签章单</button>
         <a class="btn" href="/api/ecns/${enc(ecn.ecn_id)}/export" download="${ecn.ecn_id}.json" title="导出对外脱敏 JSON">${icon('download')}脱敏导出</a>
         ${ecn.status === 'DRAFT' ? html`<button class="btn" data-act="edit">${icon('edit')}编辑表头</button>
           <button class="btn btn-primary" data-act="submit">${icon('send')}提交评估</button>` : ''}
@@ -129,6 +130,7 @@ export async function render(root, params, ctx) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   delegate(root, 'click', '[data-act="reload"]', () => load());
+  delegate(root, 'click', '[data-act="print-form"]', () => openOfficialFormModal(ecn));
   delegate(root, 'click', '[data-act="edit"]', async () => {
     const result = await openEditModal(await rawEcn(), state.cache.navEcns || await listEcns());
     if (result) reload('草稿表头已保存（FIELDS_UPDATED 已留痕）');
@@ -663,6 +665,249 @@ async function renderAudit(root, { ecn }) {
   };
   delegate(root, 'click', '[data-g]', (e, b) => { filter = b.dataset.g; draw(); });
   draw();
+}
+
+/* =====================================================================
+   标准《YL-RD4-001 工程变更申请(ECR)通知(ECN)》电子签章归档单预览与打印
+   ===================================================================== */
+export function openOfficialFormModal(ecn) {
+  const ident = identity(ecn);
+  const inv = ecn.inventory_query || {};
+  const reviews = ecn.feasibility_reviews || {};
+  const fa = ecn.final_approval || {};
+  const rel = ecn.ecn_release || {};
+  const signoffs = ecn.signoffs || {};
+  const disps = Object.values(ecn.dispositions || {});
+  const triggerText = triggerLabel(ecn.change_trigger);
+  const allTriggers = ['客户要求', '设计更改', '市场需求', '试产异常', '安规认证', '其他'];
+  const allTypes = ['规格', '工艺', '物料', '标贴', '包装'];
+  const stampFor = (r, dept) => {
+    if (!r || !r.required) return html`<span class="e-stamp waived">免审节点</span>`;
+    if (r.status === 'EXPIRED') return html`<span class="e-stamp expired">已失效 EXPIRED<small>${r.reviewer || ''} · 需重算</small></span>`;
+    if (r.approved === true) return html`<span class="e-stamp approved">${dept === '财务部' ? '末位核算通过' : '电子会签同意'}<small>${r.reviewer || REVIEWERS[dept] || dept} · ${fmtDate(r.reviewed_at)}</small></span>`;
+    if (r.approved === false) return html`<span class="e-stamp rejected">一票否决退回<small>${r.reviewer || REVIEWERS[dept] || dept}</small></span>`;
+    return html`<span class="e-stamp pending">待会签<small>${REVIEWERS[dept] || dept}</small></span>`;
+  };
+  const stockTag = (group, field) => {
+    const st = inv[group]?.quantity_states?.[field];
+    if (st === 'CONFIRMED_ZERO') return html`<span class="s-tag zero">确认零库存</span>`;
+    if (st === 'PENDING_CHECK') return html`<span class="s-tag pending">留空待盘点</span>`;
+    if (st === 'HAS_STOCK' || Number(inv[group]?.[field]) > 0) return html`<span class="s-tag has">有存量</span>`;
+    return '';
+  };
+
+  return openModal({
+    title: `标准受控电子表单预览 · ${ecn.ecn_id}（YL-RD4-001 A）`,
+    icon: 'stamp',
+    wide: true,
+    cancelText: '关闭预览',
+    submitText: '🖨️ 打印 / 导出 PDF',
+    onSubmit: () => {
+      window.print();
+      return false;
+    },
+    body: html`
+      <div class="official-toolbar mb12 row wrap between">
+        <div class="row wrap gap8">
+          <span class="badge lg b-green">${icon('shield')}受控电子签章单（取代纸质跑签）</span>
+          <span class="small dim">表单标准：<b>YL-RD4-001 版本 A</b> · 制度依据：<b>YL-SL3-001 D/0</b></span>
+          ${state.desensitize ? html`<span class="badge lg b-amber">${icon('eyeoff')}当前为对外脱敏视图</span>` : ''}
+        </div>
+        <div class="row gap8">
+          <a class="btn btn-sm" href="/api/ecns/${enc(ecn.ecn_id)}/export" download="${ecn.ecn_id}.json">${icon('download')}下载脱敏 JSON</a>
+          <button type="button" class="btn btn-primary btn-sm" data-print-now>${icon('stamp')}立即打印 / 存为 PDF</button>
+        </div>
+      </div>
+
+      <div class="yl-sheet" id="yl-printable-sheet">
+        <div class="yl-head">
+          <div class="yl-company">慈溪市甬联电子有限公司</div>
+          <div class="yl-title">工程变更申请 (ECR) 通知 (ECN)</div>
+          <div class="yl-meta-row">
+            <span><b>受控表号：</b><code class="mono">${ecn.form_code || 'YL-RD4-001'}（版本 A）</code></span>
+            <span><b>系统单号：</b><code class="mono">${ecn.ecn_id}</code>（修订 ${ecn.version}）</span>
+            <span><b>工厂：</b>${FACTORIES[ecn.factory_id] || ecn.factory_id}</span>
+            <span><b>申请日期：</b>${fmtDate(ecn.apply_date)}</span>
+          </div>
+          <div class="yl-top-seal ${ecn.status === 'CLOSED_ARCHIVED' ? 'closed' : ecn.status === 'REJECTED_RETURNED' ? 'veto' : ''}">
+            ${STATES[ecn.status]?.label || ecn.status}
+          </div>
+        </div>
+
+        <table class="yl-tbl">
+          <tbody>
+            <tr>
+              <th width="11%">客户名称</th>
+              <td width="24%"><b>${display(ident.customer_name)}</b></td>
+              <th width="11%">产品品号</th>
+              <td width="20%" class="mono"><b>${display(ident.product_code)}</b></td>
+              <th width="11%">客户料号</th>
+              <td width="23%" class="mono">${display(ident.customer_part_no)}</td>
+            </tr>
+            <tr>
+              <th>发起单位/人</th>
+              <td>${ecn.initiator_department} · ${ecn.initiator_actor}</td>
+              <th>变更场景</th>
+              <td>${SCENARIOS[ecn.change_scenario] || ecn.change_scenario}</td>
+              <th>版本演进</th>
+              <td class="mono">${ecn.base_product_version || '—'} → <b>${ecn.product_version || '—'}</b>${ecn.parent_ecn_id ? `（父单 ${ecn.parent_ecn_id}）` : ''}</td>
+            </tr>
+            <tr>
+              <th>变更原因</th>
+              <td colspan="2">
+                ${allTriggers.map((t) => html`<span class="yl-chk ${triggerText.includes(t) ? 'on' : ''}">${triggerText.includes(t) ? '☑' : '☐'} ${t}</span>`)}
+              </td>
+              <th>变更类别</th>
+              <td colspan="2">
+                ${allTypes.map((t) => html`<span class="yl-chk ${(ecn.change_types || []).includes(t) ? 'on' : ''}">${(ecn.change_types || []).includes(t) ? '☑' : '☐'} ${t}</span>`)}
+              </td>
+            </tr>
+            <tr>
+              <th>变更前状况</th>
+              <td colspan="2" class="pre">${display(ecn.before_change)}</td>
+              <th>变更后状况</th>
+              <td colspan="2" class="pre"><b>${display(ecn.after_change)}</b></td>
+            </tr>
+            <tr>
+              <th>切换条件</th>
+              <td colspan="2">${ecn.switch_condition_type ? `${SWITCH_TYPES[ecn.switch_condition_type]}：${ecn.switch_condition_value || '—'}` : '按核准切换条件执行'}</td>
+              <th>图纸/附件</th>
+              <td colspan="2">${(ecn.attachments || []).map((a) => a.title || a.name || a.file).join('；') || '无'}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="yl-sec-bar">一、 四方库存盘点查询（严格区分：确认零库存 vs 留空待盘点 vs 有存量）</div>
+        <table class="yl-tbl">
+          <thead>
+            <tr>
+              <th width="18%">盘点维度（责任部门）</th>
+              <th width="28%">库存数量 / 状态</th>
+              <th width="28%">在制 / 在途明细</th>
+              <th width="26%">备注 / 供应商 / 盘点人</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>成品（业务部）</b></td>
+              <td>库存：<b class="mono">${fmtNum(inv.finished_goods_sales?.stock_qty)}</b> ${stockTag('finished_goods_sales', 'stock_qty')}</td>
+              <td>在制：<b class="mono">${display(inv.finished_goods_sales?.wip_qty_detail ?? inv.finished_goods_sales?.wip_qty_total)}</b> ${stockTag('finished_goods_sales', 'wip_qty_total')}</td>
+              <td>${display(inv.finished_goods_sales?.stock_note)} · ${display(inv.finished_goods_sales?.query_actor)}</td>
+            </tr>
+            <tr>
+              <td><b>半成品（计划部）</b></td>
+              <td>品名：<span class="mono">${display(inv.semi_finished_planning?.item_name)}</span></td>
+              <td>数量：<b class="mono">${fmtNum(inv.semi_finished_planning?.qty)}</b> ${stockTag('semi_finished_planning', 'qty')}</td>
+              <td>盘点人：${display(inv.semi_finished_planning?.query_actor)}</td>
+            </tr>
+            <tr>
+              <td><b>材料（仓库）</b></td>
+              <td>材料：<span class="mono">${display(inv.material_warehouse?.material_name)}</span></td>
+              <td>现存：<b class="mono">${fmtNum(inv.material_warehouse?.stock_qty)}</b> ${stockTag('material_warehouse', 'stock_qty')}</td>
+              <td>盘点人：${display(inv.material_warehouse?.query_actor)}</td>
+            </tr>
+            <tr>
+              <td><b>材料（采购部）</b></td>
+              <td>在途：<b class="mono">${fmtNum(inv.material_purchasing?.in_transit_qty)}</b> ${stockTag('material_purchasing', 'in_transit_qty')}</td>
+              <td>已下单在制：<b class="mono">${fmtNum(inv.material_purchasing?.ordered_wip_qty)}</b> ${stockTag('material_purchasing', 'ordered_wip_qty')}</td>
+              <td>供应商：${display(inv.material_purchasing?.supplier)} · ${display(inv.material_purchasing?.query_actor)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="yl-sec-bar">二、 七方可行性审核与电子会签矩阵（一票否决制 · 财务部末位核算）</div>
+        <table class="yl-tbl">
+          <thead>
+            <tr>
+              <th width="14%">会签部门</th>
+              <th width="36%">专业评估细项（技术/交期/成本/质量）</th>
+              <th width="26%">会签意见</th>
+              <th width="24%">电子签章 & 时间戳</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${REVIEW_DEPTS.map((dept) => {
+              const r = reviews[dept] || {};
+              return html`<tr>
+                <td><b>${dept}</b>${dept === '财务部' ? html`<div class="tiny c-amber">末位会签节点</div>` : ''}</td>
+                <td>${detailSummary(r.details)} ${dept === '采购部' ? priceCell(r.details) : ''}</td>
+                <td>${display(r.opinion)}</td>
+                <td>${stampFor(r, dept)}</td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+
+        <div class="yl-sec-bar">三、 副总经理最终核准 & 开发部 ECN 正式发行</div>
+        <table class="yl-tbl">
+          <tbody>
+            <tr>
+              <th width="14%">副总最终核准</th>
+              <td width="36%">
+                决定：<b>${DECISIONS[fa.decision] || '待核准'}</b>
+                ${fa.execution_mode ? ` · 执行方式：${fa.execution_mode}` : ''}
+                ${fa.cost_borne_by_company != null ? ` · 公司承担费用：${fa.cost_borne_by_company ? '是' : '否'}` : ''}
+              </td>
+              <th width="14%">副总电子签章</th>
+              <td width="36%">
+                ${fa.decision ? html`<span class="e-stamp ${fa.decision === 'APPROVE' ? 'approved' : 'rejected'}">${DECISIONS[fa.decision]}<small>${fa.approver || '方总'} · ${fmtDate(fa.approved_at)}</small></span>` : html`<span class="e-stamp pending">待副总核准</span>`}
+              </td>
+            </tr>
+            <tr>
+              <th>开发部发行</th>
+              <td>
+                变更文件：${RELEASE_DOCS.map((d) => html`<span class="yl-chk ${(rel.documents_to_change || []).includes(d) ? 'on' : ''}">${(rel.documents_to_change || []).includes(d) ? '☑' : '☐'} ${d}</span>`)}
+                <div class="tiny mt4">受控图纸版本：<b class="mono">${display(rel.approved_drawing_version)}</b></div>
+              </td>
+              <th>开发部三级签章</th>
+              <td>
+                核准：<b>${display(rel.dev_dept_approver)}</b> · 审核：<b>${display(rel.dev_dept_reviewer)}</b> · 经办：<b>${display(rel.dev_dept_operator)}</b>
+                <div class="tiny dim">发行时间：${fmtTime(rel.released_at)}</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="yl-sec-bar">四、 各单位通知签收、首张工单版本凭证 & 存量实物处置闭环</div>
+        <table class="yl-tbl">
+          <thead>
+            <tr>
+              <th width="12%">执行单位</th>
+              <th width="16%">签收人 / 时间</th>
+              <th width="36%">现场执行反馈 & 首张适用工单凭证</th>
+              <th width="36%">存量实物处置过账凭证（三个 100% 结案门禁）</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(ecn.required_signoffs || []).map((unit, idx) => {
+              const s = signoffs[unit] || {};
+              const ev = s.execution_evidence;
+              const disp = disps[idx];
+              return html`<tr>
+                <td><b>${unit}</b>（${SIGNOFF_DEPT[unit] || unit}）</td>
+                <td>${s.signer ? html`<span class="c-green">✔ ${s.signer}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
+                <td>
+                  ${display(s.execution_feedback)}
+                  ${ev ? html`<div class="tiny mono mt4">工单 <b>${ev.work_order}</b> · 实产图号 <b>${ev.actual_version}</b> · 凭证 <b>${ev.voucher_no}</b></div>` : ''}
+                </td>
+                <td>
+                  ${disp ? html`<div><b>${fieldLabel(disp.item_id)}</b>（${disp.method || '待定'} · ${DISPOSITION_STATES[disp.status] || disp.status}）</div>
+                    <div class="tiny mono">已批 ${fmtNum(disp.approved_qty ?? disp.quantity)} / 已完 ${fmtNum(disp.completed_qty)} / 差额 <b>${fmtNum(disp.remaining_qty)}</b> · 凭证 <b>${display(disp.voucher_no)}</b></div>` : html`<span class="dim tiny">—</span>`}
+                </td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+
+        <div class="yl-foot">
+          <span><b>电子防伪溯源：</b>全程 append-only 审计留痕 · 首单生效时间：${fmtTime(ecn.effective_condition?.actual_at)}</span>
+          <span><b>品质结案人：</b>${display(ecn.closed_by)} · <b>结案时间：</b>${fmtTime(ecn.closed_at)}</span>
+        </div>
+      </div>`,
+    onMount: (form) => {
+      form.querySelector('[data-print-now]')?.addEventListener('click', () => window.print());
+    },
+  });
 }
 
 export { meter, ruleChips, readForm };

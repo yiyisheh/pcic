@@ -664,7 +664,139 @@ details.snap summary { cursor: pointer; font-size: 12px; color: var(--accent); u
   .page { padding: 14px 12px 40px; }
 }
 @media print {
-  .sidebar, .topbar, .tabs, .btn, .decision-bar { display: none !important; }
+  .sidebar, .topbar, .tabs, .btn, .decision-bar, .page, .official-toolbar, .modal-h, .modal-f, #demo-layer { display: none !important; }
   .shell { display: block; }
-  body { background: #fff; }
+  body { background: #fff !important; color: #000 !important; }
+  .modal-backdrop { position: static !important; background: transparent !important; padding: 0 !important; display: block !important; }
+  .modal, .modal.wide { width: 100% !important; max-height: none !important; box-shadow: none !important; border: 0 !important; }
+  .modal-b { padding: 0 !important; overflow: visible !important; }
+  .yl-sheet { border: 2px solid #000 !important; box-shadow: none !important; }
+}
+
+/* ---------- Excel / ERP Import Bar & Official YL-RD4-001 Electronic Form ---------- */
+.import-bar {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--border-2));
+  background: linear-gradient(90deg, var(--accent-soft), var(--panel-2));
+}
+.import-flash {
+  border-color: var(--green) !important;
+  box-shadow: 0 0 0 3px var(--green-soft) !important;
+  transition: all .25s ease;
+}
+
+.yl-sheet {
+  background: #ffffff;
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 8px;
+  padding: 20px 24px;
+  font-family: "Microsoft YaHei", "SimSun", sans-serif;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  position: relative;
+}
+.yl-head {
+  text-align: center;
+  border-bottom: 2px solid #1e293b;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  position: relative;
+}
+.yl-company { font-size: 16px; font-weight: 700; letter-spacing: 0.18em; color: #334155; }
+.yl-title { font-size: 22px; font-weight: 800; letter-spacing: 0.12em; color: #0f172a; margin-top: 2px; }
+.yl-meta-row {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  font-size: 12px; color: #334155; margin-top: 10px; text-align: left;
+}
+.yl-top-seal {
+  position: absolute; right: 12px; top: 4px;
+  border: 2.5px solid #0891b2; color: #0891b2;
+  padding: 4px 12px; border-radius: 6px;
+  font-weight: 800; font-size: 13px; letter-spacing: 0.06em;
+  transform: rotate(-4deg);
+  background: rgba(8, 145, 178, 0.06);
+}
+.yl-top-seal.closed { border-color: #16a34a; color: #16a34a; background: rgba(22, 163, 74, 0.08); }
+.yl-top-seal.veto { border-color: #e11d48; color: #e11d48; background: rgba(225, 29, 72, 0.08); }
+
+.yl-sec-bar {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border: 1px solid #334155;
+  border-bottom: 0;
+  margin-top: 10px;
+}
+.yl-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #0f172a;
+}
+.yl-tbl th, .yl-tbl td {
+  border: 1px solid #334155;
+  padding: 6px 9px;
+  vertical-align: middle;
+  text-align: left;
+}
+.yl-tbl th {
+  background: #f8fafc;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+}
+.yl-chk {
+  display: inline-block;
+  margin-right: 10px;
+  font-size: 12px;
+  color: #64748b;
+}
+.yl-chk.on {
+  color: #0f172a;
+  font-weight: 700;
+}
+.e-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 10px;
+  border: 2px solid #94a3b8;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 11.5px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+}
+.e-stamp small { font-weight: 600; font-size: 10px; opacity: 0.9; }
+.e-stamp.approved { border-color: #dc2626; color: #dc2626; background: rgba(220, 38, 38, 0.05); }
+.e-stamp.rejected { border-color: #be123c; color: #ffffff; background: #e11d48; }
+.e-stamp.expired { border-color: #d97706; color: #b45309; background: rgba(217, 119, 6, 0.08); border-style: dashed; }
+.e-stamp.pending { border-color: #64748b; color: #475569; border-style: dotted; }
+.e-stamp.waived { border-color: #cbd5e1; color: #94a3b8; }
+
+.s-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 4px;
+}
+.s-tag.zero { background: #e2e8f0; color: #334155; }
+.s-tag.pending { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
+.s-tag.has { background: #fee2e2; color: #b91c1c; }
+
+.yl-foot {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #64748b;
+  font-size: 11.5px;
+  color: #475569;
 }
