@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>人工智能辅助的全链路智能化工程变更管理系统 — 路演与技术附录（第二版 · 纯中文工程讲解版）</title>
+<link rel="stylesheet" href="deck.css">
+<style>
+/* —— 全局字号与安全边界微调（严格控制在 1920×1080 画布内零溢出） —— */
+.t { font-size: 56px; letter-spacing: -1.5px; top: 104px; }
+.lead { top: 192px; font-size: 22px; color: var(--muted); }
+.body { top: 248px; bottom: 88px; }
+
+/* 01 封面与项目解析 */
+#s01 .wrap { display: grid; grid-template-columns: 1030px 1fr; gap: 40px; height: 100%; }
+#s01 .hero { background: var(--card); padding: 22px 30px; border-left: 8px solid var(--title); }
+#s01 .hero .eyebrow { font-size: 20px; color: var(--muted); font-weight: 700; }
+#s01 .hero .main-title { font-size: 42px; font-weight: 700; color: var(--title); line-height: 1.2; margin-top: 6px; }
+#s01 .hero .sub-claim { font-size: 23px; margin-top: 8px; }
+#s01 .ev-box { margin-top: 16px; background: var(--paper); border: 1px solid var(--line); padding: 16px 22px; }
+#s01 .ev-box img.doc { width: 100%; max-height: 168px; object-fit: cover; object-position: left top; margin-top: 10px; }
+#s01 .fact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+#s01 .fact { background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--title); padding: 14px 16px; font-size: 21px; }
+#s01 .chain { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+#s01 .chain .node { background: var(--card); padding: 20px 26px; border-left: 6px solid var(--title); }
+#s01 .chain .node.last { border-left: 8px solid var(--key); background: #fff; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#s01 .chain .node .lab { font-size: 21px; color: var(--muted); display: flex; justify-content: space-between; }
+#s01 .chain .node .id { font-size: 32px; font-weight: 700; margin: 2px 0 4px; color: var(--ink); }
+#s01 .chain .ard { height: 22px; }
+
+/* 02 全景架构看板 */
+#s02 .grid { display: grid; grid-template-columns: 220px repeat(6, 1fr) 470px; column-gap: 0; }
+#s02 .step { display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 10px 0; font-size: 22px; font-weight: 700; background: var(--card); margin: 0 3px; border-top: 4px solid var(--title); }
+#s02 .step small { display: block; white-space: nowrap; font-size: 19px; font-weight: 400; color: var(--muted); }
+#s02 .hdr { font-size: 21px; color: var(--muted); align-self: end; padding-bottom: 8px; font-weight: 700; }
+#s02 .need { font-size: 25px; font-weight: 700; padding: 18px 10px 18px 0; border-top: 1px solid var(--line); line-height: 1.25; }
+#s02 .need small { display: block; font-size: 19px; font-weight: 400; color: var(--muted); margin-top: 4px; }
+#s02 .lane { border-top: 1px solid var(--line); position: relative; }
+#s02 .span { position: absolute; top: 22px; height: 46px; background: var(--title); color: #fff; font-size: 19px;
+  font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 8px; white-space: nowrap; overflow: hidden; }
+#s02 .span.key-bg { background: var(--key); }
+#s02 .span.risk-bg { background: var(--risk); }
+#s02 .evi { border-top: 1px solid var(--line); padding: 16px 0 16px 22px; font-size: 20px; line-height: 1.38; }
+#s02 .evi b { font-size: 22px; display: block; color: var(--ink); }
+
+/* 03 时钟 */
+#s03 .band { position: relative; height: 64px; margin-top: 56px; display: flex; gap: 2px; }
+#s03 .seg { height: 100%; display: flex; align-items: center; padding-left: 16px; font-weight: 700; color: #fff; font-size: 24px; }
+#s03 .seg.a { width: 31%; background: var(--title); }
+#s03 .seg.b { width: 33%; color: var(--title); background: repeating-linear-gradient(135deg, #d6e4f7 0 10px, #eef4fc 10px 20px); border: 2px solid var(--title); }
+#s03 .seg.c1 { width: 18%; background: var(--title); }
+#s03 .seg.c2 { flex: 1; background: var(--risk); }
+#s03 .ev { position: absolute; top: -52px; font-size: 22px; font-weight: 700; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+#s03 .ev::after { content: ""; position: absolute; left: 50%; top: 32px; width: 2px; height: 88px; background: var(--ink); }
+#s03 .cols { display: grid; grid-template-columns: 31% 33% 1fr; gap: 0; margin-top: 26px; }
+#s03 .cols > div { padding: 0 28px 0 0; }
+#s03 .cols .code { font-size: 24px; color: var(--title); font-weight: 700; margin-bottom: 4px; }
+#s03 .cols .who { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 22px; }
+#s03 .ev.first::after { left: 0; }
+#s03 .bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 28px; align-items: stretch; }
+
+/* 04 首张工单 */
+#s04 .lanes { display: grid; grid-template-columns: 140px repeat(4, 1fr); grid-template-rows: repeat(4, 110px); }
+#s04 .ln { font-size: 24px; font-weight: 700; display: flex; align-items: center; border-top: 1px solid var(--line); }
+#s04 .cell { border-top: 1px solid var(--line); border-left: 1px dashed var(--line); position: relative; padding: 8px 12px; display: flex; align-items: center; }
+#s04 .box { background: var(--card); padding: 10px 16px; width: 100%; font-size: 21px; line-height: 1.38; }
+#s04 .box b { font-size: 23px; display: block; }
+#s04 .box.kb { background: #fff; border: 3px solid var(--key); }
+#s04 .wo { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 18px; margin-top: 26px; }
+#s04 .wo .card { padding: 18px 22px; height: 100%; }
+
+/* 05 追溯 */
+#s05 .wrap { display: grid; grid-template-columns: 580px 1fr; gap: 48px; }
+#s05 .path { font-size: 22px; color: var(--muted); }
+#s05 .ver { border-left: 3px solid var(--title); margin-left: 12px; padding-left: 28px; position: relative; margin-top: 16px; }
+#s05 .ver .v { position: relative; padding-bottom: 22px; }
+#s05 .ver .v::before { content: ""; position: absolute; left: -41px; top: 8px; width: 20px; height: 20px; background: var(--bg); border: 3px solid var(--title); }
+#s05 .ver .v.now::before { background: var(--title); }
+#s05 .ver .vn { font-size: 30px; font-weight: 700; }
+
+/* 06 人工智能边界 */
+#s06 .wrap { display: grid; grid-template-columns: 760px 1fr; gap: 40px; }
+#s06 .sug .row3 { display: grid; grid-template-columns: 130px 1fr; padding: 12px 0; border-top: 1px solid #c3d3ea; font-size: 21px; }
+#s06 .sug .row3 .h3 { font-size: 22px; }
+#s06 .perm td, #s06 .perm th { padding: 9px 10px; font-size: 21px; }
+#s06 .deny { color: var(--risk); font-weight: 700; white-space: nowrap; }
+#s06 .log { margin-top: 16px; font-size: 20px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--risk); padding: 12px 16px; }
+
+/* 07 结案 */
+#s07 .wrap { display: grid; grid-template-columns: 980px 1fr; gap: 48px; }
+#s07 .states { display: flex; align-items: center; gap: 10px; }
+#s07 .st { flex: 1; border: 2px solid var(--risk); padding: 10px 10px; text-align: center; background: #fff; }
+#s07 .st b { display: block; font-size: 23px; }
+#s07 .st span { font-size: 19px; color: var(--muted); }
+#s07 .st em { display: block; font-style: normal; font-size: 21px; font-weight: 700; color: var(--risk); }
+#s07 .st.ok { border-color: var(--key); }
+#s07 .st.ok em { color: var(--key); }
+#s07 .bar { display: flex; height: 68px; gap: 2px; margin-top: 16px; }
+#s07 .bar div { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 22px; }
+#s07 .gate { padding: 14px 0; border-top: 1px solid #c3d3ea; display: grid; grid-template-columns: 42px 1fr; }
+#s07 .gate .n { font-weight: 700; color: var(--title); }
+
+/* 08 会签与风控规则 */
+#s08 .tbl td { padding: 10px 14px; font-size: 21px; line-height: 1.38; }
+#s08 .tbl th { padding: 6px 14px 8px; font-size: 21px; }
+#s08 .flow-bar { margin-top: 16px; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 16px; align-items: center; }
+#s08 .flow-bar .card { padding: 14px 20px; }
+
+/* 09 供应链与排产沙盘 */
+#s09 .cols3 { display: grid; grid-template-columns: 1fr 36px 1fr 36px 1fr; align-items: stretch; }
+#s09 .cols3 .mid { display: flex; align-items: center; justify-content: center; }
+#s09 .cols3 .card { display: flex; flex-direction: column; padding: 18px 22px; }
+#s09 .kv-row { display: grid; grid-template-columns: 145px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid #c3d3ea; font-size: 20px; align-items: baseline; }
+#s09 .kv-row b { text-align: right; }
+#s09 .bottom-bar { margin-top: 16px; background: var(--paper); border: 1px solid var(--line); border-left: 8px solid var(--key); padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; font-size: 21px; }
+
+/* 10 31项测试与八条验收 */
+#s10 .wrap { display: grid; grid-template-columns: 520px 1fr; gap: 44px; }
+#s10 .bars { margin-top: 12px; }
+#s10 .b { display: grid; grid-template-columns: 236px 1fr; align-items: center; height: 42px; font-size: 20px; }
+#s10 .b .lab { white-space: nowrap; }
+#s10 .b .track { display: flex; align-items: center; gap: 10px; }
+#s10 .b .fill { height: 22px; background: var(--title); border-radius: 0 4px 4px 0; }
+#s10 .b.f .lab { font-weight: 700; color: var(--title); }
+#s10 .b .v { font-weight: 700; }
+#s10 .blk + .blk { margin-top: 14px; }
+#s10 .rulehd { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+#s10 .res { display: flex; gap: 14px; align-items: baseline; margin-top: 6px; font-size: 20px; }
+#s10 .pass { font-weight: 700; color: var(--title); white-space: nowrap; }
+#s10 .cases { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+#s10 .case-item { background: var(--card); padding: 10px 16px; font-size: 20px; border-left: 4px solid var(--title); }
+
+/* 纯中文机制说明框（替代原代码框，彻底杜绝伪代码） */
+.mech-box { background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--title); padding: 12px 18px; font-size: 20px; line-height: 1.45; }
+.mech-box .step-line { padding: 3px 0; }
+.mech-box .hl-line { background: #FFE9D6; padding: 2px 6px; font-weight: 700; }
+
+/* 附录页通用布局 附录01 - 附录08：留足舒适呼吸空间、卡片间留空隙、背景框明显宽于内部文字框 */
+.apx-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: start; }
+.apx-col { display: flex; flex-direction: column; gap: 22px; }
+.apx-card { background: var(--card); padding: 18px 34px; }
+.apx-paper { background: var(--paper); border: 1px solid var(--line); padding: 18px 34px; }
+.apx-tbl { width: 100%; }
+.apx-tbl td, .apx-tbl th { padding: 5px 10px; font-size: 17.5px; line-height: 1.32; }
+.apx-list { font-size: 17.5px; line-height: 1.38; }
+.apx-list .item { padding: 6px 4px; border-top: 1px dashed var(--line); }
+.apx-list .item:first-child { border-top: none; padding-top: 2px; }
+.apx-quote { margin-top: 8px; background: #FFF8F1; border-left: 4px solid var(--key); padding: 8px 18px; font-size: 17px; line-height: 1.34; }
+.apx-col .small { font-size: 17.5px; line-height: 1.38; padding: 0 4px; }
+.apx-col .h3 { font-size: 21px; margin-bottom: 6px !important; }
+</style>
+</head>
+<body>
+
+<!-- ==================== 第一卷：正式路演 10 页（2 分钟汇报） ==================== -->
+
+<!-- 01 项目本质解析 -->
+<section class="slide" id="s01" data-sec="1" data-src="论据来源：《甬联电子工程变更管理办法》；《纸箱变更单》《增加合格证变更单》原件；纸箱变更现场执行演示单">
+  <div class="t">变更终点不是签完字，而是首单用对新图且旧料完成过账</div>
+  <div class="lead">本组对赛题与企业样单的本质解析：把“纸面跑签”升级为“跨部门算清总账 + 车间交接点强制留存现场凭证”的闭环工程系统</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="hero">
+          <div class="eyebrow">生产变更智能协同系统（基于甬联电子工程变更受控表单构建）</div>
+          <div class="main-title">从变更签批，到首张适用工单用对版本</div>
+          <div class="sub-claim">系统将<b>签字前的多部门协同核算</b>与<b>签字后的车间图纸切换、旧料报废过账</b>锁进同一条状态机</div>
+        </div>
+        <div class="ev-box">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <span class="h3">企业真实历史样单证据：纸箱变更单（2026年10月07日）第 1 页 · 通知签收栏</span>
+            <span class="tag mute">原单切片证据</span>
+          </div>
+          <img class="doc" src="assets/carton_notice.png" alt="纸箱变更单通知签收栏">
+          <div class="small muted" style="margin-top:8px">事实论据：两份真实样单的通知签收栏均为空白，表头缺客户与品号；纸面签核无法证明车间何时换图、旧料是否真正销毁过账。</div>
+        </div>
+        <div class="fact-grid">
+          <div class="fact"><b>工程 → 生产交接</b><div class="small" style="margin-top:4px">绑定<span class="key">首张适用工单实用图稿</span>，错用旧图立即阻断结案</div></div>
+          <div class="fact"><b>生产 → 仓库交接</b><div class="small" style="margin-top:4px">区分<span class="risk">仅移入隔离区</span>与<span class="key">实物报废过账</span>，按凭证号核平差额</div></div>
+          <div class="fact"><b>各部门 → 负责人</b><div class="small" style="margin-top:4px">区分<span class="chg">审批等待、旧料消纳与执行逾期</span>，财务锁定末位会签</div></div>
+        </div>
+      </div>
+      <div class="chain">
+        <div class="small muted" style="font-weight:700">系统中一张变更单的现场完成证据链（实机数据）</div>
+        <div class="node">
+          <div class="lab"><span>01 · 工程部发布受控图纸版本</span><span>阶段：变更通知已发布</span></div>
+          <div class="id">受控新版图纸（第二版）</div>
+          <div class="small">关联受控变更文件：《包装规范》、内部品号信息、多层物料清单</div>
+        </div>
+        <div class="ard"></div>
+        <div class="node">
+          <div class="lab"><span>02 · 车间首张适用工单登记实用图稿</span><span>阶段：现场签收与反馈</span></div>
+          <div class="id">车间首张适用生产工单（001号）</div>
+          <div class="small">切换条件达成后首单核验；若误登记 <span class="risk">旧版图纸（第一版）</span> 系统自动立案异常</div>
+        </div>
+        <div class="ard"></div>
+        <div class="node last">
+          <div class="lab"><span>03 · 品质首检与旧料过账双凭证归档</span><span>阶段：品质结案与归档</span></div>
+          <div class="id">首件检验合格单 + 报废过账凭证</div>
+          <div class="small">配齐两笔库存报废过账凭证（6只 + 4只），<span class="key">品质部复核通过</span>方可结案归档</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 全链路架构与暗线总览 -->
+<section class="slide" id="s02" data-sec="1" data-src="论据来源：服务端七阶段状态机；双层智能评估与规则引擎；版本追溯与脱敏机制；供应链排产沙盘系统">
+  <div class="t">三层架构、三条规则与三项延伸全部锚定在变更单六个节点</div>
+  <div class="lead">主线为真实车间变更流转，暗线 100% 覆盖赛题「三层必做 + 三条开放设计规则 + 三项供应链延伸方向（+10 分闭环）」</div>
+  <div class="body">
+    <div class="grid">
+      <div class="hdr">赛题暗线模块</div>
+      <div class="step">01 发起导入<small>三栏隔离 / 存量四态</small></div>
+      <div class="step">02 七方评估<small>一票否决 / 财务末位</small></div>
+      <div class="step">03 终审核准<small>切换条件 / 核准生效分离</small></div>
+      <div class="step">04 变更通知发布<small>受控图稿 / 三步切换</small></div>
+      <div class="step">05 签收执行<small>首单凭证 / 产线重排</small></div>
+      <div class="step">06 品质归档<small>三个100%门禁 / 追溯</small></div>
+      <div class="hdr" style="padding-left:22px">服务端实现机制与实机验证论据</div>
+    </div>
+    <div style="height:10px"></div>
+    <div class="grid" id="s02rows"></div>
+  </div>
+</section>
+
+<!-- 03 痛点一：分开计时 -->
+<section class="slide" id="s03" data-sec="2" data-src="论据来源：服务端三段独立计时与后台定时巡检机制；时限提醒升级与实名委托代办测试；纸箱变更现场执行演示单">
+  <div class="t">分开计时，负责人才能找准该催办的环节</div>
+  <div class="lead">开放规则 2 与硬性要求落地：将“审批等待”“获准消纳旧料”与“切换触发后现场执行”拆为三套独立时钟与升级链路</div>
+  <div class="body">
+    <div class="band">
+      <span class="ev first" style="left:0;transform:none">提交会签</span>
+      <span class="ev" style="left:31%">终审核准</span>
+      <span class="ev" style="left:64.2%">约定切换条件达成</span>
+      <span class="ev" style="left:82.4%">现场执行时限</span>
+      <div class="seg a">① 审批等待计时</div>
+      <div class="seg b">② 获准消纳旧料 · 合理等待不计逾期</div>
+      <div class="seg c1">③ 现场执行计时</div>
+      <div class="seg c2">执行逾期报警</div>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="code">第一段：审批等待时钟</div>
+        <div>常规变更限时 24 小时、紧急变更 4 小时。时限消耗达 75% 自动发送催办提醒；超时 1 倍自动一级升级给<b>部门主管和生产计划经理</b>；超时 2 倍二级升级给<b>副总经理</b>。人员出差不在岗时必须实名登记代理人与有效期，严禁静默跳过。</div>
+        <div class="who">当前责任：未完成会签的必审部门（财务部锁定末位会签）</div>
+      </div>
+      <div>
+        <div class="code">第二段：旧料自然消耗时钟</div>
+        <div>副总已批准变更，但约定允许现有旧料继续消耗（如 1200 只旧纸箱自然消纳）。这段等待切换条件达成的时间被标记为“合理消耗期”，<b>不设逾期倒计时，绝不算员工拖延</b>，看板实时监控<b>切换条件</b>（按订单、按批次或按日期）。</div>
+        <div class="who">当前责任：采购部停止补购旧料，计划部监控切换触发点</div>
+      </div>
+      <div>
+        <div class="code">第三段：现场执行时钟</div>
+        <div>一旦到达约定的切换订单、批次或日期，立即启动现场执行倒计时。若超时未登记首张适用工单实际换版或未完成存量旧料处置，<span class="risk">系统自动判定为执行逾期</span>并标红锁定具体主责人。</div>
+        <div class="who">当前责任：生产部登记首单图稿、仓库报废过账、品质部复核</div>
+      </div>
+    </div>
+    <div class="bottom">
+      <div class="card row" style="flex:1;gap:32px;align-items:center;padding:20px 30px">
+        <div class="big" style="font-size:112px;white-space:nowrap">48<span style="font-size:44px;letter-spacing:0"> 小时</span></div>
+        <div><b>实机演示单验证论据（纸箱变更执行演示单）</b>：切换条件达成后已满 48 小时，超出 24 小时现场执行时限，系统自动判定为<span class="risk">“现场执行已逾期”</span>，并同步高亮提示车间首张工单误用旧版图纸。</div>
+      </div>
+      <div class="card" style="width:540px;padding:20px 26px;background:var(--paper);border:1px solid var(--line);border-left:6px solid var(--title)">
+        <div class="h3">自动化测试验证证据</div>
+        <div class="small" style="margin-top:6px"><b style="color:var(--title)">4 项专项测试全部通过</b> · 完整验证 4 小时与 24 小时阶梯催办升级、后台定时自动巡检机制、实名委托代办权限切换及三段时钟无缝流转。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 痛点二：首张适用工单 -->
+<section class="slide" id="s04" data-sec="2" data-src="论据来源：《工程变更管理办法》；新旧料供求比对与切换规则引擎；车间首张工单执行签收校验机制；纸箱变更现场执行演示单">
+  <div class="t">签收之后，首张适用工单要能证明新版已启用</div>
+  <div class="lead">按旧料可用天数与新料采购周期动态排定切换顺序，并在车间首张适用工单上强制核验受控图稿版本与首检凭证</div>
+  <div class="body">
+    <div class="lanes">
+      <div class="ln">工程 / 开发</div>
+      <div class="cell"><div class="box"><b>发布正式工程变更通知</b>下发受控新版图稿（第二版）</div></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="ln">采购 / 计划</div>
+      <div class="cell"></div><div class="cell"><div class="box"><b>① 停止补购旧料</b>处置未交旧料采购订单<div class="small muted">旧料不足时自动倒置为先采新料</div></div></div><div class="cell"><div class="box"><b>② 开始采购新料</b>锁定新版规格与首批新料预计到货期</div></div><div class="cell"></div>
+      <div class="ln">生产车间</div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"><div class="box kb"><b class="key">③ 首张适用工单领用新料</b>登记首张工单号、实用图稿版本与发料凭证</div></div><div class="cell"></div>
+      <div class="ln">品质检验部</div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"><div class="box"><b>核对图稿与首检凭证</b>版本不符立即自动生成错版异常</div></div>
+    </div>
+    <div class="wo">
+      <div class="card"><div class="small muted">首张适用工单实操登记</div><div class="h3">车间首张适用工单（001号）</div><div class="small">受控通知要求执行 <b>新版图纸（第二版）</b>，车间现场误填为 <span class="risk">旧版图纸（第一版）</span></div></div>
+      <span class="ar"></span>
+      <div class="card" style="background:#fff;border:2px solid var(--risk)"><div class="small muted">服务端实时拦截反应</div><div class="h3 risk">自动立案「错用旧版图纸异常」</div><div class="small">自动锁定主责人（生产班组长），硬性锁死品质结案按钮</div></div>
+      <span class="ar"></span>
+      <div class="card"><div class="small muted">现场整改与复核闭环</div><div class="h3"><span class="key">更换为受控新版图纸</span></div><div class="small">回传首件检验合格单（001号），经品质部复核关闭异常后放行</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 痛点三：返单版本追溯与尺寸属性防呆 -->
+<section class="slide" id="s05" data-sec="2" data-src="论据来源：纸箱变更样单第 1、4 页；版本血缘追溯机制；受控自然语言查询机制；纸箱双尺寸属性防呆专项测试">
+  <div class="t">返单时，可以沿料号查到上次实际交付的版本</div>
+  <div class="lead">第一层返单血缘校验 + 第二层图纸属性防呆 + 第三层版本演进树与受控自然语言查询</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="path">客户 <b style="color:var(--ink)">深圳山***有限公司</b> <span class="ar" style="width:28px"></span> 产品规格 <b style="color:var(--ink)">山泽六类网线380纸箱</b></div>
+        <div class="ver">
+          <div class="v"><div class="vn">第一版（1.0 基线版）</div><div class="small muted">2026年04月10日 · 历史已归档交付基线</div><div>原规格 380×380×280 毫米纸箱（普通瓦楞与常规印刷）</div></div>
+          <div class="v now"><div class="vn" style="color:var(--title)">第一版第一次修订（1.1 现行版）</div><div class="small muted">2026年10月07日 · 纸箱材质与印刷变更单</div><div>印刷改为单黑、材质升级五层五坑瓦楞，<b>外箱尺寸保持不变</b></div></div>
+        </div>
+        <div class="card" style="padding:18px 22px;margin-top:4px">
+          <div class="h3" style="margin-bottom:4px">三栏数据隔离留存 与 返单血缘防错机制</div>
+          <div class="small">支持表格与外部系统导入，分三栏独立保存<b>纸质原单快照、智能评估建议与人工确认生效值</b>；创建返单变更时强制核对“父变更单号、产品品号、上次实际生效版本号”，并通过防死环算法杜绝引用半途作废的单据。</div>
+        </div>
+        <div class="small muted" style="margin-top:12px">内置受控自然语言查询：直接输入“查一下三拓成品近半年改过几次、改了什么”，即时返回真实版本树。</div>
+      </div>
+      <div>
+        <table class="tbl">
+          <tr><th style="width:230px">图纸/表单属性</th><th>1.1版样单原文记载</th><th style="width:260px">系统语义判读</th><th style="width:170px">证据页码</th></tr>
+          <tr><td class="h3">纸箱外尺寸</td><td>380×380×280 毫米</td><td><b>外箱尺寸不变</b></td><td class="small muted">样单第 1、4 页</td></tr>
+          <tr><td class="h3">展开图制造尺寸<br><span class="small muted" style="font-weight:400">内折制造参数</span></td><td>370×370×270 毫米</td><td>内折制造参数，<b>绝非外箱变小</b></td><td class="small muted">样单第 4 页</td></tr>
+          <tr><td class="h3">印刷颜色</td><td class="chg">单黑</td><td>本次变更项</td><td class="small muted">样单第 1、4 页</td></tr>
+          <tr><td class="h3">纸板材质</td><td class="chg">5 层五坑瓦楞纸</td><td>本次变更项</td><td class="small muted">样单第 4 页</td></tr>
+          <tr><td class="h3">耐破强度</td><td class="chg">12.7 千克力/平方厘米</td><td>本次变更（匹配破裂强度试验机）</td><td class="small muted">样单第 4 页</td></tr>
+          <tr><td class="h3">边压强度</td><td class="chg">≥ 6000 牛/米</td><td>本次变更项</td><td class="small muted">样单第 4 页</td></tr>
+        </table>
+        <div class="small muted" style="margin-top:12px">系统将“第 1 页外尺寸”与“第 4 页展开图制造尺寸”分栏对比并输出防呆提示，从源头避免误判为外箱缩小。<span class="chg">亮蓝文字</span>为本次真实变更项。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 痛点四：人工智能辅助与服务端权限把关 -->
+<section class="slide" id="s06" data-sec="2" data-src="论据来源：非结构化资料预提取与确定性制度规则引擎；服务端 22 个写接口权限守卫；人工智能越权攻击拦截测试">
+  <div class="t">人工智能给出有依据的建议，关键动作由服务端把关</div>
+  <div class="lead">第二层 15% 硬性要求落地：每条智能判断均附把握度、判断依据与制度引用，且 22 个业务写接口在服务端硬拦截人工智能身份</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="card sug" style="padding:22px 26px">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><div class="h2">白盒人工智能评估建议 · 增加合格证变更单</div><span class="tag blue">把握度 95% · 待人工复核</span></div>
+          <div class="row3"><div class="h3">发现什么</div><div>表头漏填客户与品号（从正文自动提取反推为<b>三拓科技 / 三拓成品线缆</b>）；库存栏 5 处空白被严格识别为<b>“留空待盘点核实”</b>，绝不默认当成零库存。</div></div>
+          <div class="row3"><div class="h3">依据在哪</div><div>明确引用<b>《工程变更管理办法》第 5.2 与 5.3 条</b>及原单库存栏快照（仅成品库存明确写“0”才判为确认零库存）；识别新增标签与合格证物料并自动激活财务必审。</div></div>
+          <div class="row3"><div class="h3">人工复核</div><div>绝不自动覆盖原单数据；由各岗位人员在专属界面点击<b>“采纳建议”、“修改后采纳”或“驳回重填”</b>，原单快照与人工复核意见同步留痕。</div></div>
+        </div>
+        <div class="log"><span class="muted">2026年11月28日 安全审计记录</span> · 调用身份：人工智能辅助助手（尝试代办品质部操作）<br><span class="risk">服务端返回 403 权限禁止 · 已记录「人工智能越权操作拦截」</span> · 试图调用：品质结案归档接口</div>
+        <div class="small muted" style="margin-top:8px">实测证据：任何携带人工智能身份标识的写操作请求，在进入业务代码前即被服务端外层守卫硬性拒绝，并强制记入独立安全审计日志。</div>
+      </div>
+      <div>
+        <div class="row" style="align-items:flex-end;gap:20px">
+          <div class="big" style="font-size:140px">22</div>
+          <div style="padding-bottom:10px"><b>个人工业务写操作接口</b>，在外层统一加装<b>服务端身份拦截守卫</b>。<br>人工智能能力边界固化在后端路由权限层，<b>绝不依赖提示词口头约束</b>。</div>
+        </div>
+        <table class="tbl perm" style="margin-top:10px">
+          <tr><th>系统业务操作</th><th style="width:165px">人工智能调用</th><th style="width:300px">服务端授权执行主体</th></tr>
+          <tr><td>生成缺漏校验、会签部门推荐、风险评估草稿</td><td><b>允许（只读草稿）</b></td><td>各部门岗位人员人工复核确认</td></tr>
+          <tr><td>提交七方部门会签意见</td><td class="deny">拒绝（403 权限禁止）</td><td>对应必审部门负责人（陈学文等）</td></tr>
+          <tr><td>提交终审核准决定</td><td class="deny">拒绝（403 权限禁止）</td><td>副总经理 / 变更总负责人</td></tr>
+          <tr><td>发布正式工程变更通知</td><td class="deny">拒绝（403 权限禁止）</td><td>工程部 / 开发部（陈学文、金海娣）</td></tr>
+          <tr><td>登记存量旧料处置与库存过账凭证</td><td class="deny">拒绝（403 权限禁止）</td><td>仓库 / 采购 / 业务存量责任人</td></tr>
+          <tr><td>提交品质追踪结案归档</td><td class="deny">拒绝（403 权限禁止）</td><td>品质部（王工）或副总经理</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 痛点五：旧料隔离与结案门禁 -->
+<section class="slide" id="s07" data-sec="2" data-src="论据来源：服务端三个 100% 结案门禁校验机制；四态存量处置与多笔过账凭证核平规则；实物隔离与部分处置阻断结案测试">
+  <div class="t">旧料只移入隔离区，品质仍不能结案</div>
+  <div class="lead">开放规则 3 落地：区分“报废决定、实物隔离、部分处置、全额过账”四态，满足三个 100% 门禁才放行结案</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="states">
+          <div class="st"><b>待处置</b><span>仅做出报废决定</span><em>阻断结案</em></div><span class="ar" style="width:24px"></span>
+          <div class="st"><b>已移入隔离区</b><span>实物冻结未销账</span><em>阻断结案</em></div><span class="ar" style="width:24px"></span>
+          <div class="st"><b>部分处置</b><span>存在未清差额</span><em>阻断结案</em></div><span class="ar" style="width:24px"></span>
+          <div class="st ok"><b>已处置并过账</b><span>凭证全额核平</span><em>放行结案</em></div>
+        </div>
+        <p style="margin-top:16px">报废决定、实物隔离、库存过账三步分别留痕：每次增加已完成处置数量，服务端强制要求绑定<b>全新的真实库存过账凭证号</b>，严防无凭证口头销账或重复记账。</p>
+        <div class="row" style="gap:52px;margin-top:28px;align-items:flex-end">
+          <div><div class="small muted">已批报废总量</div><div class="big" style="font-size:106px;color:var(--ink)">10</div></div>
+          <div><div class="small muted">凭证已过账完成</div><div class="big" style="font-size:106px">6</div></div>
+          <div><div class="small muted">未清阻断差额</div><div class="big" style="font-size:106px;color:var(--risk)">4</div></div>
+          <div class="small muted" style="padding-bottom:8px">实机演示批次：<b>旧版山泽纸箱隔离批次</b><br>存放库位：原材料隔离区（单位：只）</div>
+        </div>
+        <div class="bar">
+          <div style="width:58%;background:var(--title);border-radius:4px 0 0 4px">已过账 6 只 · 绑定首张报废过账凭证（006号）</div>
+          <div style="flex:1;background:var(--risk);border-radius:0 4px 4px 0">未清差额 4 只 · 责任人：仓管员（硬性阻断结案）</div>
+        </div>
+      </div>
+      <div class="card" style="padding:24px 28px">
+        <div class="h2" style="margin-bottom:10px">三个 100% 结案门禁校验</div>
+        <div class="gate"><span class="n">①</span><div><b>应签收部门 100% 签收并填报执行反馈</b><div class="small">7 个受影响通知部门全部完成签收，且生产部已如实登记首张适用工单与实用图稿版本。</div></div></div>
+        <div class="gate"><span class="n">②</span><div><b>非零存量 100% 处置完结且过账凭证核平</b><div class="small"><span class="risk">实测拦截</span>：批准报废 10 只、首张凭证仅过账 6 只、未清差额 4 只。<br>系统强制核对<b>“已批数量 = 已完成数量 = 各笔过账凭证累计数量”</b>，补录剩余 4 只过账凭证（004号）后方才解除阻断。</div></div></div>
+        <div class="gate"><span class="n">③</span><div><b>执行期异常问题 100% 整改闭环</b><div class="small"><span class="risk">实测拦截</span>：车间首张适用工单误用旧版图纸。<br>生产部更换为新版图纸并回传首件检验合格单后，由品质部复核关闭。</div></div></div>
+        <div class="gate" style="grid-template-columns:1fr"><div class="small"><b>结案权限硬约束</b>：仅限品质部或副总经理可执行结案操作；其他任何部门尝试调用均被服务端直接拒绝。</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 08 会签风控、退回重审差异比对与财务末位锁 -->
+<section class="slide" id="s08" data-sec="3" data-src="论据来源：服务端会签流转与退回重提分流规则；《工程变更管理办法》第二版财务末位锁；7 项会签风控专项测试">
+  <div class="t">一票否决阻断发布，采购重报价使原财务意见自动失效</div>
+  <div class="lead">第一层一票否决 + 开放规则 1（退回修改字段对比分流重审）+ 财务末位会签锁 + 第三层多工厂配置与对外脱敏</div>
+  <div class="body">
+    <table class="tbl">
+      <tr><th style="width:310px">业务触发场景</th><th>服务端状态机与规则引擎控制逻辑</th><th style="width:390px">工程留痕与验证机制</th><th style="width:150px">验证结果</th></tr>
+      <tr>
+        <td class="h3">必审部门提交“不同意”<br><span class="small muted" style="font-weight:400">一票否决硬规则</span></td>
+        <td>在同一个数据库事务内立即终止后续核准与发布，整单状态转为<b>“驳回退回修改”</b>，精准退回给<b>实际发起人</b>；若是非销售部门发起且涉及客户，系统自动抄送业务部协同处理。</td>
+        <td class="small">自动记录一票否决前后完整快照；<br>专项测试验证退回路径 100% 准确</td>
+        <td><span class="tag blue">4 项测试通过</span></td>
+      </tr>
+      <tr>
+        <td class="h3">退回后修改原单重新提交<br><span class="small muted" style="font-weight:400">开放规则 1 · 智能分流重审</span></td>
+        <td>重提时版本号自动递增（如从甲版升至乙版）并逐字段对比改动：<b>仅修改价格处理或费用承担方等商务条款时，只重置业务部与财务部局部重审</b>；一旦改动图纸、规格或物料等技术参数，立即触发全员全量重审。</td>
+        <td class="small">提供重提差异预览清单；<br>旧版会签意见自动归档至历史记录备查</td>
+        <td><span class="tag blue">已闭环验证</span></td>
+      </tr>
+      <tr>
+        <td class="h3">财务提前签核，或采购改价<br><span class="small muted" style="font-weight:400">《管理办法》第二版财务末位锁</span></td>
+        <td>前面只要还有任何一个必审部门未签过，财务部点击同意会被后端直接拦截；<b>财务签完字后，若采购部修改了单价（4.93 → 5.60 → 5.75 元）或仓库修改了盘点库存，原财务意见自动标记为“已失效”</b>并退回重算。</td>
+        <td class="small">自动生成“财务意见失效”审计记录；<br>专项测试验证前序未完拦截与改价失效</td>
+        <td><span class="tag blue">3 项测试通过</span></td>
+      </tr>
+      <tr>
+        <td class="h3">多工厂规则 与 对外脱敏<br><span class="small muted" style="font-weight:400">第三层配置化与自动脱敏</span></td>
+        <td>支持按慈溪总部与印尼工厂动态配置必审部门及成本阈值（成本变动超 500 元自动增加<b>财务总监</b>末位加签）；对外导出时自动遮盖客户全称、客户料号、人员姓名及文本内嵌单价。</td>
+        <td class="small">支持界面动态调整路由规则；<br>对外导出模式一键执行全字段深度脱敏</td>
+        <td><span class="tag blue">2 项测试通过</span></td>
+      </tr>
+    </table>
+    <div class="flow-bar">
+      <div class="card"><div class="small muted">纸箱单实机回放 · 第一步</div><div class="h3">采购报价 5.60 元 → 财务末位签过</div><div class="small">前序部门全过，流转进入“待副总终审核准”</div></div>
+      <span class="ar"></span>
+      <div class="card" style="background:#fff;border:2px solid var(--key)"><div class="small muted">纸箱单实机回放 · 第二步</div><div class="h3 key">采购部将新箱报价更新为 5.75 元</div><div class="small">系统检测到核算依据变动，原财务意见立即失效</div></div>
+      <span class="ar"></span>
+      <div class="card" style="background:#fff;border:2px solid var(--risk)"><div class="small muted">纸箱单实机回放 · 第三步</div><div class="h3 risk">自动退回评估阶段，副总终审被硬性阻断</div><div class="small">必须由财务部按 5.75 元新报价重新核算会签后才恢复</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 延伸方向：物料清单穿透、物料齐套与制造执行排产联动（+10 分闭环） -->
+<section class="slide" id="s09" data-sec="3" data-src="论据来源：供应链排产沙盘系统；上下游物料清单穿透、工序级齐套校验与四条产线重排回退端到端测试">
+  <div class="t">变更沿物料清单穿透至齐套校验与产线重排，并支持一键回退</div>
+  <div class="lead">延伸方向 +10 分完整闭环：上下游物料清单双向影响分析 → 工单物料齐套率重算 → 甬联四条真实产线排程重排与人工回退</div>
+  <div class="body">
+    <div class="cols3">
+      <div class="card">
+        <div class="num">延伸 01 · 上下游影响分析</div>
+        <div class="h2" style="margin:2px 0 6px">多层物料清单双向穿透</div>
+        <div class="small muted" style="margin-bottom:8px">核心能力：从单一变更物料双向锁定采购单与客户订单</div>
+        <div class="kv-row"><span>本次变更物料</span><b>山泽380纸箱 / 三拓合格证</b></div>
+        <div class="kv-row"><span>向上追溯供应商</span><b>三松包装（在制采购单 1200 只）</b></div>
+        <div class="kv-row"><span>多层制造结构</span><b>裸铜丝 → 绝缘芯线 → 成缆 → 成品</b></div>
+        <div class="kv-row"><span>向下锁定成品</span><b>山泽六类网线 / 三拓成品线缆</b></div>
+        <div class="kv-row"><span>受影响生产工单</span><b>1号至4号共四张在产交付工单</b></div>
+        <div class="small muted" style="margin-top:10px">自动生成上下游关联图谱，精准列出受影响的在途采购单与客户交付批次。</div>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="card">
+        <div class="num">延伸 02 · 物料齐套校验</div>
+        <div class="h2" style="margin:2px 0 6px">工序级齐套率与补料建议</div>
+        <div class="small muted" style="margin-bottom:8px">核心能力：按首道工序与末道包装工序精准核算缺口</div>
+        <div class="kv-row"><span>山泽纸箱单缺口</span><b class="risk">净缺料 160 只（齐套率不足）</b></div>
+        <div class="kv-row"><span>三拓合格证缺口</span><b class="risk">净缺料 50 张（现场零库存）</b></div>
+        <div class="kv-row"><span>补料策略一</span><b>紧急催交在途采购单并锁定到货期</b></div>
+        <div class="kv-row"><span>补料策略二</span><b>启用380型通用空白纸箱临时替代</b></div>
+        <div class="kv-row"><span>补料策略三</span><b>跨工单挪用低优先级未开工余量</b></div>
+        <div class="small muted" style="margin-top:10px">区分“首道拉丝绞线原料需求”与“末道包装包材需求”，避免虚报停线风险。</div>
+      </div>
+      <div class="mid"><span class="ar"></span></div>
+      <div class="card" style="background:#fff;border:2px solid var(--title)">
+        <div class="num">延伸 03 · 制造执行排产联动</div>
+        <div class="h2" style="margin:2px 0 6px">四条真实产线重排与回退</div>
+        <div class="small muted" style="margin-bottom:8px">核心能力：产线甘特图自动重算、人工确认与无损回退</div>
+        <div class="kv-row"><span>联动真实设备</span><b>罗森泰串联机 / 高登绞线机等4线</b></div>
+        <div class="kv-row"><span>延期订单对比</span><b class="chg">直观对比重排前后各工单交期偏移</b></div>
+        <div class="kv-row"><span>换线与返工成本</span><b>换线30分钟/50元 + 返工0.5元/件</b></div>
+        <div class="kv-row"><span>人工确认应用</span><b class="key">计划部确认后正式写入产线队列</b></div>
+        <div class="kv-row"><span>无损一键回退</span><b>发现异常可 100% 恢复原排产基线</b></div>
+        <div class="small muted" style="margin-top:10px">内置并发防冲突保护：若排程期间工单被其他变更单修改，自动拦截防止错乱覆盖。</div>
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <div><span class="tag blue" style="margin-right:12px">闭环验证</span><b>变更触发 → 物料清单双向寻源 → 齐套缺口计算 → 四条产线甘特图重排 → 计划部确认或一键回退</b> 全链路通过 3 项端到端自动化测试。</div>
+      <span class="small muted">供应链联动与排产沙盘专项测试 100% 通过</span>
+    </div>
+  </div>
+</section>
+
+<!-- 10 31项自动化测试与八条验收准则 -->
+<section class="slide" id="s10" data-sec="3" data-src="论据来源：31 项端到端自动化测试报告；服务端核心权限与门禁控制机制；八条验收准则实时自检结果">
+  <div class="t">全系统已通过 31 项自动化测试与八条验收准则实时自检</div>
+  <div class="lead">所有业务规则、人工智能权限边界与供应链沙盘均由服务端逻辑与数据库底层触发器强约束，绝非前端静态演示页面</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="row" style="align-items:baseline;gap:20px">
+          <div class="big" style="font-size:136px">31</div>
+          <div>
+            <div class="h3">端到端自动化测试 100% 通过</div>
+            <div class="small muted">自动化测试套件 · 31 项全部通过 · 0 项失败</div>
+          </div>
+        </div>
+        <div class="bars" id="s10bars"></div>
+      </div>
+      <div>
+        <div class="blk">
+          <div class="rulehd"><span class="tag blue">服务端硬约束一</span><span class="h3">22 个人工动作接口在外层硬性拦截人工智能身份</span><span class="small muted">后端路由权限守卫机制</span></div>
+          <div class="mech-box">
+            <div class="step-line"><b>第一步（身份提取）</b>：请求到达后端时，外层守卫优先读取请求头中的“操作人姓名”与“所属部门”。</div>
+            <div class="step-line"><b>第二步（特征识别）</b>：核对是否包含人工智能助手、大模型、自动机器人等非人类身份特征词或前缀。</div>
+            <div class="step-line"><span class="hl-line">第三步（硬性阻断）：一旦命中人工智能身份，不进入任何业务代码，立即用独立事务写入“人工智能越权拦截”审计日志，并直接返回 403 权限禁止。</span></div>
+          </div>
+          <div class="res"><span class="pass">5 项攻击测试通过</span><span>用多种人工智能身份对会签、核准、发布、处置、结案 5 类核心接口发起调用，拦截率 100%，业务数据零修改。</span></div>
+        </div>
+        <div class="blk">
+          <div class="rulehd"><span class="tag blue">服务端硬约束二</span><span class="h3">存量处置凭证未核平或存在错版异常时严禁结案</span><span class="small muted">后端品质结案三道门禁机制</span></div>
+          <div class="mech-box">
+            <div class="step-line"><b>第一步（逐项清点）</b>：品质部点击结案时，后端自动遍历该变更单下所有非零库存项与车间首张工单反馈记录。</div>
+            <div class="step-line"><b>第二步（凭证核平）</b>：逐笔核对是否处于“已处置并过账完结”状态，且各笔过账凭证累计数量严格等于已批报废总量（未清差额必须为 0）。</div>
+            <div class="step-line"><span class="hl-line">第三步（门禁裁决）：只要存在任何未清差额（如批废10只仅过账6只）或未关闭的错版异常，直接拒绝结案并列出具体阻断原因与责任人。</span></div>
+          </div>
+          <div class="res"><span class="pass">全流程闭环测试通过</span><span>实测批废 10 只、过账 6 只、差额 4 只时精准拦截；补齐剩余 4 只凭证与首件检验合格单后立即放行归档。</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cases">
+      <div class="case-item"><b>泰瑞达机制对标</b><div class="small muted">核准、应切换、首单实际生效三时点分离记录</div></div>
+      <div class="case-item"><b>航盛电子机制对标</b><div class="small muted">包材设计变更向多层制造物料清单与工单传导</div></div>
+      <div class="case-item"><b>成熟企业资源计划对标</b><div class="small muted">财务末位串行会签锁与多笔库存过账凭证核平</div></div>
+      <div class="case-item"><b>统一权限策略解耦对标</b><div class="small muted">服务端独立守卫拦截智能助手写操作与防篡改审计</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 第二卷：技术细节附录 8 页（附录01–附录08，纯中文工程讲解版，不参与 2 分钟正式汇报） ==================== -->
+
+<!-- 11 附录 01：数据库选型、状态机与防篡改触发器 -->
+<section class="slide" id="s11" data-sec="4" data-src="技术附录01（对应正式页 01、02、08）｜核心议题：七阶段有限状态机转移守卫、轻量级关系数据库双表架构与底层防篡改触发器">
+  <div class="t">附录一：七阶段状态机与数据库底层触发器封死越权流转与日志篡改</div>
+  <div class="lead">正式页 01、02、08 技术实现详解：为什么选轻量级关系数据库配结构化文档？如何防止管理员直接进数据库删改历史记录？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-card">
+          <div class="h3">1. 七阶段受控状态机转移规则（不满足条件直接回滚）</div>
+          <table class="tbl apx-tbl">
+            <tr><th>当前阶段</th><th>触发动作</th><th>服务端强制检查的前置条件</th><th>目标阶段</th></tr>
+            <tr><td><b>草稿阶段</b></td><td>提交会签</td><td>必填项完整 + 返单版本血缘合法</td><td>七方评估</td></tr>
+            <tr><td><b>七方评估</b></td><td>部门会签</td><td>前序必审全过 + 财务部末位通过</td><td>待副总终审</td></tr>
+            <tr><td><b>评估/待终审</b></td><td>点不同意</td><td>触发一票否决，立即终止流转</td><td class="risk">驳回退回</td></tr>
+            <tr><td><b>驳回退回</b></td><td>修改重提</td><td>版本号递增 + 按改动字段分流重置</td><td>评估/待终审</td></tr>
+            <tr><td><b>待副总终审</b></td><td>发布通知</td><td>副总已核准同意 + 无失效会签意见</td><td>发布与签收</td></tr>
+            <tr><td><b>发布与签收</b></td><td>签收反馈</td><td>应签收部门 100% 签收并登记首单</td><td>品质追踪</td></tr>
+            <tr><td><b>品质追踪</b></td><td>申请结案</td><td>三个 100% 门禁全过 + 品质/副总</td><td class="key">结案归档</td></tr>
+          </table>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">2. 数据库选型与“业务记录表 + 审计日志表”双表架构</div>
+          <div class="small">
+            <b>核心事实</b>：采用轻量级关系数据库，设计两张核心表：① <b>业务记录表</b>（按“资料类别 + 唯一编号 + 结构化文档”存储变更单、清单、库存与工单，读写时强类型校验）；② <b>审计日志表</b>（按时间顺序存放操作快照）。
+            <div class="apx-quote"><b>工程设计考量</b>：变更单高频操作是“整单读取”与“版本对比”。结构化文档既严控格式又零配置开箱即用；数据访问层完全解耦，正式上线时可无缝迁移至大型关系数据库。</div>
+          </div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="h3">3. 数据库底层物理防篡改机制（三道数据库内核触发器）</span>
+            <span class="tag blue">数据库内核级硬约束</span>
+          </div>
+          <div class="apx-list">
+            <div class="item"><b>为什么不能只靠业务代码防篡改？</b><br>若只在程序里不写删除接口，管理员直接连接数据库文件仍可手工删改历史审批记录。</div>
+            <div class="item"><b>底层实现：在数据库内核中给审计日志表加装三道拦截触发器</b><br>
+              ① <b>更新拦截触发器</b>：监测到任何修改更新指令，内核直接中止事务并报错“仅允许追加写入”；<br>
+              ② <b>删除拦截触发器</b>：监测到任何删除指令，内核同样直接中止并报错拦截；<br>
+              ③ <b>覆盖写入拦截</b>：自增主键配唯一性约束，彻底封死通过“替换插入”覆盖历史序号。</div>
+            <div class="item"><b>全量快照留痕</b>：每条日志同步记录<b>操作时间、姓名、部门、动作类别及修改前后完整快照</b>。</div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">4. 自动化测试对数据库防篡改的实测验证</div>
+          <div class="small">在 31 项自动化测试中，测试程序直接获取底层数据库连接，强行发送“修改日志内容”、“清空日志表”和“覆盖已有日志序号”三条指令。实测结果：<b>三条指令 100% 被数据库内核触发器当场抛出完整性异常拦截，历史审计记录分毫无损</b>。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 12 附录 02：三栏隔离数据模型、存量四态与返单血缘 -->
+<section class="slide" id="s12" data-sec="4" data-src="技术附录02（对应正式页 01、05、06）｜核心议题：三栏数据隔离存储结构、库存四态自动识别机制与返单防死环校验">
+  <div class="t">附录二：三栏隔离与四态库存识别保留原单证据并消除空白歧义</div>
+  <div class="lead">正式页 01、05、06 技术实现详解：如何既保留纸质原单的真实缺漏证据，又让人工智能辅助补全，且绝不混淆“零库存”与“没去盘点”？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 库存数量“四态自动识别”机制（消除纸质单留空歧义）</div>
+          <div class="apx-list">
+            <div class="item"><b>真实样单中的隐患</b>：《增加合格证变更单》库存栏有 5 处留空，仅成品库存写明数字 0；《纸箱变更单》现有库存旁手写“未清点”。传统软件把空白默认存成 0，导致旧料漏盘。</div>
+            <div class="item"><b>系统的四态动态判定规则</b>：<br>
+              ① <b class="risk">留空待盘点核实</b>：原单导入为空白或备注含“未清点”字样，自动锁定为待盘点状态并高亮提醒责任部门去现场清点；<br>
+              ② <b class="chg">确认零库存</b>：只有责任人明确填入数字 0，才认定为现场已盘点且确认为零；<br>
+              ③ <b>已录入实数库存</b>：填入大于 0 的数量（如旧纸箱 1200 只），自动激活存量处置与结案核平门禁；<br>
+              ④ <b>草稿尚未填写</b>：新建草稿单尚未进入会签阶段的初始状态。</div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">2. 单据内部“三栏数据隔离”存储结构</div>
+          <div class="small">同一张工程变更单在数据库中严格分为三个独立区域存放：<br>
+            ① <b>原单证据快照区（只读）</b>：永久保存纸质单或表格导入时的原始表头与库存记录，不可覆盖；<br>
+            ② <b>人工智能建议候选区</b>：存放系统生成的缺漏提醒、会签部门推荐和四维风险草稿；<br>
+            ③ <b>人工确认生效区</b>：只有经业务人员点击“采纳、修改后采纳”或手工确认后的数据才写入生效区。</div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">3. 返单变更血缘校验与防死环机制</div>
+          <div class="apx-list">
+            <div class="item"><b>场景一：常规返单变更（关联历史父变更单）</b><br>强制检查所选“父变更单”是否存在，并核对<b>双方产品品号是否一致（兼容同一母品号派生出的子型号）</b>，确保版本链真实可靠。</div>
+            <div class="item"><b>场景二：存量老产品首次在系统内发起返单（无历史父单）</b><br>贴合企业上线初期实际：老产品此前走纸质单、系统内无父单时，允许不填父单号，但<b>强制要求录入“上次实际交付给客户的基线版本号”</b>，建立追溯起点。</div>
+            <div class="item"><b>场景三：版本血缘防死环检测算法</b><br>保存返单关联时，后端沿“父变更单号”向上逐层回溯；一旦检测到环形引用立即报错拦截，确保版本演进树永远是有向无环结构。</div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">4. 企业原单用词与标准术语的双向兼容设计</div>
+          <div class="small">针对企业纸质原单印制的“改作它用、闲置”与行业规范中的“改作他用、搁置”等用词差异，系统在底层数据校验层做了双向兼容映射，无论历史表格导入哪种写法都能平滑识别入库。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 附录 03：人工智能双层设计、四维风险量化与新旧料供求切换策略 -->
+<section class="slide" id="s13" data-sec="4" data-src="技术附录03（对应正式页 04、05、06）｜核心议题：大模型预提取与确定性规则引擎双层架构、四维风险核算公式与新旧料供求比对策略">
+  <div class="t">附录三：双层智能引擎输出四维量化风险及新旧料动态切换策略</div>
+  <div class="lead">正式页 04、05、06 技术实现详解：如何彻底杜绝大模型在工业审批和算账时“胡说八道（产生幻觉）”？新旧料切换顺序怎么算？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 为什么采用“非结构化预提取 + 确定性制度规则引擎”双层设计？</div>
+          <div class="small">制造业流程审批和成本核算绝不能容忍大模型“猜答案”，因此我们将智能辅助拆为两步：<br>
+            <b>第一步（非结构化提取）</b>：针对纸质单据和图纸附件提取信息（如从合格证单正文反推漏填的“三拓科技”与品号，或提取纸箱单第 1 页外尺寸 380 与第 4 页制造尺寸 370）；<br>
+            <b>第二步（确定性规则核算）</b>：判断“哪些部门必审、涨价多少找财务、风险多高、旧料先停还是新料先采”时，<b>100% 交由确定性制度规则引擎与数学公式计算</b>，断网环境下也能稳定输出。</div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">2. 四维风险量化核算方法与两张真单实算结果</div>
+          <table class="tbl apx-tbl">
+            <tr><th style="width:110px">风险维度</th><th>系统确定性核算规则与公式</th><th>真实样单实算输出</th></tr>
+            <tr><td><b>成本风险</b></td><td>涨幅 = (新价 - 原价) ÷ 原价；呆滞 = 旧料总量 × 原价</td><td>单价 4.93 → 5.60 元（<b class="chg">+13.59%</b>）<br>1200 只旧箱呆滞 <b class="risk">5,916.00 元</b></td></tr>
+            <tr><td><b>交期风险</b></td><td>在途采购最长周期 + 在制品返工工时（每小时200件）</td><td>量化评估在途采购与 300 件在制返工对交期的影响天数并分级预警</td></tr>
+            <tr><td><b>质量安规</b></td><td>变更参数与甬联实验室真实检测设备台账规则匹配</td><td>耐破 12.7 → <b>破裂强度试验机</b>；<br>阻燃 → 垂直燃烧机；线径 → 西克拉</td></tr>
+            <tr><td><b>物料齐套</b></td><td>实时核查变更所涉新增物料在仓库系统中的可用库存</td><td>识别新增标签与合格证当前库存为 0，发出<b>零库存缺料高风险预警</b></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">3. 新旧料供求关系比对与三种动态切换策略</div>
+          <div class="apx-list">
+            <div class="item"><b>比对基准</b>：用“现有可用旧料总量 ÷ 日均消耗量”算出<b>旧料可撑天数</b>，与<b>新料最短采购周期（天）</b>自动比对，排定三步切换指令：</div>
+            <div class="item"><b>策略一：旧料充足（旧料可撑天数 ≥ 新料采购周期）→ 先停旧料、自然消纳</b><br>
+              <i>山泽纸箱单实测</i>：旧箱可撑 3.2 天 &gt; 新箱周期 2 天。顺序为：① 采购部立即停止补购旧纸箱 → ② 按期采购新纸箱 → ③ 旧箱耗尽后的首张适用工单（2号工单）切换领用新箱。</div>
+            <div class="item"><b>策略二：旧料不足或为零（旧料可撑天数 &lt; 新料采购周期）→ 先采新料、到货再切</b><br>
+              <i>三拓合格证单实测</i>：现场旧料 0 天 &lt; 新料周期 3 天。为防产线断料停工，自动倒置顺序为：<span class="hl-line" style="background:#FFE9D6;padding:1px 4px">① 优先下单加急采购新合格证 → ② 新料到货后停止旧包装 → ③ 锁定1号工单启用新版。</span></div>
+            <div class="item"><b>策略三：涉及安规或重大品质隐患 → 立即冻结隔离旧料、加急采购新料</b></div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">4. 每一条智能建议强制绑定“白盒三要素”</div>
+          <div class="small">任何智能评估建议都同时展示：<b>① 把握度百分比；② 完整推导过程说明；③ 引用的《工程变更管理办法》具体条款编号或原单页码</b>，让业务负责人一眼看清判断依据。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 附录 04：服务端 22 个受控写接口清单与人工复核新鲜度校验 -->
+<section class="slide" id="s14" data-sec="4" data-src="技术附录04（对应正式页 06、10）｜核心议题：服务端 22 个受控人工写操作接口完整清单、智能身份拦截逻辑与防采纳过期建议校验">
+  <div class="t">附录四：服务端守卫拦截 22 个写接口的智能身份并强制人工复核留痕</div>
+  <div class="lead">正式页 06、10 技术实现详解：为什么说“靠提示词约束大模型不签字”是不安全的？如果表单改了，旧的智能建议还能直接点采纳吗？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-card">
+          <div class="h3">1. 加装服务端身份拦截守卫的 22 个人工业务写接口全表</div>
+          <table class="tbl apx-tbl">
+            <tr><th style="width:120px">业务模块</th><th>受控的人工业务写操作接口（人工智能身份调用一律返回 403 禁止）</th><th style="width:60px">数量</th></tr>
+            <tr><td><b>建单与编辑</b></td><td>新建变更申请单 · 修改变更单内容 · 录入四方库存盘点 · 提交发起会签</td><td>4</td></tr>
+            <tr><td><b>智能建议复核</b></td><td>提交对智能评估建议的人工复核决定（采纳 / 修改后采纳 / 驳回重填）</td><td>1</td></tr>
+            <tr><td><b>会签与重提</b></td><td>提交部门会签意见 · 预览退回修改差异清单 · 提交退回修改后重新会签</td><td>3</td></tr>
+            <tr><td><b>时限与代办</b></td><td>手动触发时限检查与催办升级 · 登记部门负责人出差实名委托代理人</td><td>2</td></tr>
+            <tr><td><b>核准与发布</b></td><td>副总经理终审核准 · 发布正式工程变更通知 · 触发切换条件 · 登记首单实际生效</td><td>4</td></tr>
+            <tr><td><b>签收与处置</b></td><td>登记部门签收与首张工单图稿凭证 · 登记旧料存量处置进度与过账凭证号</td><td>2</td></tr>
+            <tr><td><b>异常与结案</b></td><td>新建执行期异常问题 · 品质部复核关闭异常问题 · 品质部提交正式结案归档</td><td>3</td></tr>
+            <tr><td><b>配置与排产</b></td><td>修改工厂会签路由配置 · 同步外部仓库实时库存 · 计划部确认或回退排产方案</td><td>3</td></tr>
+          </table>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">答辩核心事实：策略与业务逻辑彻底解耦</div>
+          <div class="small">这 22 个接口的权限守卫挂载在后端路由框架的最外层。人工智能只拥有“读取单据”和“生成评估草稿”两个只读/草稿接口的调用权；任何写操作在进入业务函数前就会被外层守卫截停。</div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">2. 服务端如何精准识别并拦截“人工智能身份”？</div>
+          <div class="apx-list">
+            <div class="item"><b>多重身份特征核验</b>：当请求进入后端时，权限守卫同时检查请求头中的“操作人”和“所属部门”两个字段。只要字段中包含“人工智能、智能助手、大模型、智能体、机器人、辅助模型”等标识词或特定前缀（不区分大小写与中英文），立即判定为非人类智能身份。</div>
+            <div class="item"><b>独立事务强制记入安全审计</b>：<br>普通业务报错回滚时不会留下痕迹，但一旦捕获到人工智能试图调用上述 22 个写接口，系统会<b>先开启一个独立的数据库写事务，将“谁、在什么时间、试图越权调用哪个写接口”永久写入防篡改审计日志表</b>，随后再抛出 403 权限禁止错误。</div>
+          </div>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">3. 人工复核时的“表单快照新鲜度校验”与“驳回必填理由”防呆</div>
+          <div class="apx-list">
+            <div class="item"><b>防止误采纳过期的智能建议（快照新鲜度比对）</b>：<br>系统生成每份智能建议时都会计算当时的“表单内容指纹”。若业务人员在生成建议后又修改了表单里的品号、价格或库存，此时再点击“采纳旧建议”，<b>服务端检测到当前表单指纹与建议生成时不一致，立即返回 409 冲突拦截，强制要求先重新生成评估后再复核</b>。</div>
+            <div class="item"><b>驳回智能建议必须填写人工依据</b>：<br>当岗位人员选择“驳回重填”时，后端强制校验是否填写了具体的人工驳回理由；若理由为空则拒绝提交，确保每一次人工推翻智能建议都有据可查。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 附录 05：退回重提字段对比、财务末位锁与三种时钟机制 -->
+<section class="slide" id="s15" data-sec="4" data-src="技术附录05（对应正式页 03、08）｜核心议题：退回修改局部与全量重审分流、财务末位会签锁与自动失效、三段业务时钟与后台定时巡检">
+  <div class="t">附录五：工作流引擎通过字段对比、财务末位锁与三时钟管控会签</div>
+  <div class="lead">正式页 03、08 技术实现详解：退回修改后怎么判断只让财务重审还是全员重审？采购改了单价为什么能自动废掉已签好的财务意见？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 退回修改后的“局部重审 与 全量重审”智能分流机制（开放规则 1）</div>
+          <div class="apx-list">
+            <div class="item"><b>第一步（版本自动递增与旧意见归档）</b>：被一票否决退回的单据，发起人修改后重新提交时，系统自动将变更单版本号向上递增（如从甲版升至乙版），并将上一轮各部门签过的意见完整归档至“历史会签记录”中标记为历史快照。</div>
+            <div class="item"><b>第二步（逐字段对比改动范围）</b>：系统自动将修改后的表单与被退回时的表单进行逐字段比对，列出所有发生变化的字段清单。</div>
+            <div class="item"><b>第三步（精准分流重审范围）</b>：<br>
+              ① <span class="hl-line" style="background:#FFE9D6;padding:1px 4px">定向局部重审</span>：如果改动字段<b>全部属于纯商务与切换条款（仅改了“价格处理方式、费用承担方、切换条件类型或切换数值”）</b>，工程、生产、品质等技术与制造部门上一轮已签的“同意”继续有效，系统<b>仅重置业务部与财务部</b>重新会签；<br>
+              ② <b>全员全量重审</b>：只要改动了任何一项技术、图纸、规格、物料或存量字段，所有必审部门全部重置，重新发起完整会签。</div>
+          </div>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">2. 财务末位会签锁与上游改价自动失效机制</div>
+          <div class="small">① <b>前序未完硬拦截</b>：当财务部或财务总监尝试提交“同意”时，后端实时扫描所有其他必审部门；只要还有一个前序部门未签过，立即报错拦截并明确列出未完成的部门名单。<br>
+          ② <b>核算依据变动自动失效</b>：每次任何非财务部门更新会签详情（如采购部修改了原单价、新单价或模具费）或仓库更新了库存盘点数量，系统立即对比修改前后的成本与存量核算依据；一旦发现数字变动且财务此前已签字，<b>当场将财务部意见重置为“已失效”，并将单据从“待终审”拉回“评估阶段”</b>。</div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-card">
+          <div class="h3">3. 三段业务时钟的后台自动切换与逾期判定规则（开放规则 2）</div>
+          <table class="tbl apx-tbl">
+            <tr><th style="width:190px">当前激活时钟</th><th style="width:185px">系统触发切换条件</th><th>后台计时与逾期裁决逻辑</th></tr>
+            <tr><td><b>① 审批等待时钟</b></td><td>单据处于七方评估或待副总终审阶段</td><td>按各节点分配时刻 + 时限（常规24小时/急件4小时）计时；达75%发提醒，超1倍升主管与计划经理，超2倍升副总</td></tr>
+            <tr><td><b>② 旧料自然消耗时钟</b></td><td>已发布变更通知，但约定旧料继续消耗且未达切换点</td><td><b>系统判定为“合理消纳等待期”，关闭员工逾期倒计时（是否执行逾期恒为“否”）</b>，仅监控订单/批次/日期触发点</td></tr>
+            <tr><td><b>③ 现场执行时钟</b></td><td>约定切换条件已达成（记录具体触发时刻）</td><td>从触发时刻起启动现场执行倒计时；超时未完成首单换版登记或旧料处置过账，立即标红判定为<b>现场执行逾期</b></td></tr>
+          </table>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">4. 后台定时自动巡检与实名授权代办机制</div>
+          <div class="small"><b>无需人工点按钮催办</b>：系统启动时在后台开启定时巡检任务，自动扫描所有在途变更单的每一个待审部门节点与终审节点，一到时限阈值自动写入催办与升级记录。<br>
+          <b>出差实名委托代办</b>：部门负责人不在岗时，须登记“代理人姓名、代理起止时间窗口与授权原因”；在有效期内代理人拥有同等会签权限，审计日志同时记录“实际操作代理人”与“原授权负责人”，彻底杜绝私下借账号或系统静默跳过。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 16 附录 06：三个 100% 结案门禁、多笔过账凭证累加与首单错版拦截 -->
+<section class="slide" id="s16" data-sec="4" data-src="技术附录06（对应正式页 04、07）｜核心议题：三个 100% 结案门禁判定树、首张工单错用旧图自动立案与多笔报废过账凭证防重核平">
+  <div class="t">附录六：结案门禁同时校验部门签收、首单图稿、凭证累加与异常闭环</div>
+  <div class="lead">正式页 04、07 技术实现详解：车间填错了图纸版本系统怎么抓？一批旧料分两次报废过账，系统怎么算清差额？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 车间首张适用工单图稿版本核验与错版自动立案机制</div>
+          <div class="apx-list">
+            <div class="item"><b>签收时强制绑定首单三要素</b>：工程变更通知发布后，生产部在签收执行时不能只点一个“已阅”，必须同步填报<b>“首张适用生产工单号、车间实际领用的图纸版本号、发料或首检凭证号”</b>。</div>
+            <div class="item"><b>服务端自动比对受控版本</b>：生产部一提交，后端立即将车间填写的“实际领用图纸版本”与工程部发布通知时锁定的“核准受控图纸版本”进行比对。</div>
+            <div class="item"><span class="hl-line" style="background:#FFE9D6;padding:1px 4px">发现版本不符立即自动立案阻断</span>：如演示单中核准发布的是第二版图纸，车间登记成第一版旧图纸，系统在同一个事务内<b>自动创建一条“错用图纸版本异常”，将责任人锁定为生产班组长，并立即锁死整张变更单的品质结案通道</b>。</div>
+          </div>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">2. 错版异常问题的关闭前置锁（防止口头整改）</div>
+          <div class="small">当品质部尝试点击“关闭错版异常”时，后端不会因为有人点了关闭就直接放行，而是<b>再次回去检查生产部的执行凭证栏</b>：如果生产部还没有把首张工单的实际图纸版本更新为正确的受控新版，或者还没有上传首件检验合格单编号，后端直接返回 409 冲突报错：“生产部尚未上传正确版本图稿与首检凭证，不能关闭错版问题！”</div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">3. 多笔库存过账凭证防重校验与未清差额核平算法（开放规则 3）</div>
+          <div class="apx-list">
+            <div class="item"><b>每一笔新增完成量必须有独立凭证号</b>：仓库或采购在更新旧料处置进度时，只要“已完成处置数量”比上一次有所增加，后端强制要求传入本次的<b>库存过账凭证号</b>；若未填凭证号，直接拒绝保存。</div>
+            <div class="item"><b>严禁同一张凭证号重复记账</b>：系统在每个存量批次下维护一张“凭证号 → 对应核销数量”的台账字典。如果仓管员试图拿已经用过的“006号报废凭证”再来冲抵剩下的 4 只差额，后端检测到凭证号已存在，立即报错拦截“每次新增完成数量必须使用新的处置或过账凭证号”。</div>
+            <div class="item"><span class="hl-line" style="background:#FFE9D6;padding:1px 4px">三方数字严丝合缝才允许标为完结</span>：只有当<b>“已批准报废总量 = 当前已完成数量 = 台账中所有过账凭证的数量总和”</b>且未清差额严格归零时，才允许将该存量项标记为“已处置并过账完结”。</div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">4. 实机演示单（旧版山泽纸箱批次）三步过账核平台账回放</div>
+          <div class="small">① <b>第一步（实物隔离）</b>：批准报废 10 只，仓管员将其移入“原材料隔离区-甲2位” → 状态为“已移入隔离区”，未清差额 10 只（<b>阻断结案</b>）；<br>
+          ② <b>第二步（首批过账）</b>：仓管员提交凭证“报废凭证006号”核销 6 只 → 状态转为“部分处置”，系统自动算出未清差额 4 只（<b>继续阻断结案</b>）；<br>
+          ③ <b>第三步（补齐尾差）</b>：仓管员提交新凭证“报废凭证004号”核销剩余 4 只 → 两张凭证累计 10 只等于批准总量，未清差额归零（<b>放行结案</b>）。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 17 附录 07：多工厂配置合并、仓储同步、递归脱敏与受控自然语言查询 -->
+<section class="slide" id="s17" data-sec="4" data-src="技术附录07（对应正式页 05、08）｜核心议题：多工厂动态路由规则合并、外部仓库库存同步预警、21类字段深度脱敏与受控自然语言查询">
+  <div class="t">附录七：第三层实现多工厂规则合并、仓储预警、深度脱敏与自然语言查询</div>
+  <div class="lead">正式页 05、08 技术实现详解：不同工厂、不同变更类型怎么动态组合审批人？对外导出怎么保证不泄密？自然语言查询怎么防幻觉？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 多工厂与多选变更类型的动态路由合并机制</div>
+          <div class="apx-list">
+            <div class="item"><b>支持一张变更单同时勾选多个变更类别</b>：按公司制度，一张变更单可能同时涉及“设计变更 + 原材料变更 + 包装方式变更”。系统会先加载该工厂（如慈溪总部工厂或印尼雅加达工厂）的<b>基础默认规则</b>，再按勾选的所有变更类别逐一叠加合并<b>必审部门、选审部门、必填字段与通知签收部门</b>。</div>
+            <div class="item"><b>成本阈值自动挂载“财务总监”末位加签</b>：每个工厂可独立配置“财务总监加签成本阈值”（如印尼工厂设为 500 元）。当系统算出的呆滞金额、模具费或单价变动总额超过该阈值时，无需人工指定，自动在会签链条最末端增加“财务总监”必审节点。</div>
+          </div>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">2. 全字段递归深度脱敏引擎（21 类人名字段 + 客户料号 + 内嵌金额）</div>
+          <div class="apx-list">
+            <div class="item">当开启对外脱敏开关（或调用对外导出接口）时，后端脱敏引擎会递归遍历整张变更单的所有嵌套层级与历史审计记录：<br>
+              ① <b>客户全称脱敏</b>：保留地域与首字，核心字号打星号（如“深圳山泽基业科技有限公司” → “深圳山***有限公司”）；<br>
+              ② <b>21 类人员姓名脱敏</b>：覆盖发起人、会签人、核准人、签收人、存量责任人、代理人等全部人名字段（如“洪佳萍” → “洪*萍”）；<br>
+              ③ <span class="hl-line" style="background:#FFE9D6;padding:1px 4px">价格字段与文本内嵌金额双重擦除</span>：不仅将单价、模具费、呆滞金额等数值字段替换为星号，还会通过模式匹配<b>自动把评估文字说明里夹带的“4.93元、5.60×1200”等内嵌单价数字一并擦除</b>，彻底杜绝文字泄密。</div>
+          </div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-card">
+          <div class="h3">3. 受控自然语言查询的三大确定性意图与防幻觉拒答边界</div>
+          <table class="tbl apx-tbl">
+            <tr><th>业务人员日常提问方式示例</th><th>系统识别的查询类别</th><th>确定性数据库检索返回结果（支持同步脱敏）</th></tr>
+            <tr><td>“查一下三拓成品近半年改过几次、改了什么”</td><td><b>产品历史变更追溯</b></td><td>直接检索真实版本树，返回变更次数（2次）、关联单号与逐字段变更对比</td></tr>
+            <tr><td>“山泽纸箱变更那单采购单价涨了多少、有哪些风险”</td><td><b>变更风险与成本查询</b></td><td>返回实算涨幅（13.59%）与四维风险明细；若开启脱敏则自动隐藏具体单价</td></tr>
+            <tr><td>“统计一下各家客户的工程变更频次排行”</td><td><b>客户变更频次聚合</b></td><td>按客户汇总历史变更单数量排行，并附每家客户的关联变更单号列表</td></tr>
+            <tr><td>任何超出工程变更台账范围的随意提问</td><td class="risk">超出范围主动拒答</td><td><b>主动返回 422 提示合法查询范围，绝不调用大模型自由编造虚假业务数据</b></td></tr>
+          </table>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">4. 外部仓储与企业资源计划系统的数据同步预警连接器</div>
+          <div class="small">系统内置标准库存同步接口，拉取外部仓库系统的最新实时账面库存，并与变更单创建时填写的库存快照自动比对：若发现会签期间现场库存已被领用变动，立即生成<b>“库存数量变动预警”</b>；若发现新增物料在库量为零，立即生成<b>“零在库库存缺料预警”</b>，并写入同步审计日志。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 18 附录 08：供应链排产数学模型、分步落地策略与八条验收准则全矩阵 -->
+<section class="slide" id="s18" data-sec="4" data-src="技术附录08（对应正式页 09、10）｜核心议题：工序级齐套与四条产线重排数学模型、凭证先行三步走落地策略、八条验收准则与31项测试映射">
+  <div class="t">附录八：供应链排产模型、三步落地路径与 31 项自动化测试全矩阵</div>
+  <div class="lead">正式页 09、10 技术实现详解：产线重排的交期和换线成本怎么算？企业制造执行系统还在实施中，我们现在怎么落地、以后怎么对接？</div>
+  <div class="body">
+    <div class="apx-grid2">
+      <div class="apx-col">
+        <div class="apx-paper">
+          <div class="h3">1. 工序级物料齐套与四条真实产线重排核算模型</div>
+          <div class="apx-list">
+            <div class="item"><b>按真实生产工序匹配物料需求时点</b>：结合甬联电子四条真实产线（<b>① 罗森泰串联线、② 高登成缆绞线线、③ 护套外被线、④ 成品包装贴标线</b>），将铜丝与绝缘料锚定在<b>首道工序</b>，将纸箱与合格证等包材精准锚定在<b>末道包装工序</b>。</div>
+            <div class="item"><b>产线重排时间与切换成本计算公式</b>：<br>
+              ① <b>工序最早可开工时刻</b> = 取“原计划开工、前序工序完工、产线设备空闲、本工序所缺新料预计到货齐套”四者中的最晚时间（未承诺交期则按缓冲期延后 5 日预警）；<br>
+              ② <span class="hl-line" style="background:#FFE9D6;padding:1px 4px">换线耗时与返工成本量化</span>：受变更影响的包装工序计入<b>换线调整 30 分钟（基础成本 50 元）</b>；在制品返工按<b>每小时 100 件</b>增加工时，按<b>每件 0.5 元</b>累加返工成本。</div>
+            <div class="item"><b>并发防冲突与无损回退</b>：保存重排前后完整工单快照；确认前若工单被其他变更单改写则以 409 冲突拦截防覆盖；应用后支持一键无损回退。</div>
+          </div>
+        </div>
+        <div class="apx-card">
+          <div class="h3">2. 务实落地方案：“凭证先行、接口后置”三步走策略</div>
+          <div class="small">针对企业制造执行系统正在推进实施的现状，无需苦等外部接口全部开发完：<br>
+            <b>第一阶段（当前原型）</b>：全部状态机、权限守卫与三个 100% 门禁已在服务端跑通并通过 31 项测试；<br>
+            <b>第二阶段（包装变更试点）</b>：业务、工程、仓库、生产、品质 5 个岗位先用系统跑真实纸箱变更单，手工登记首张工单号、图纸版本号和报废过账凭证号，先管住“谁来办、用哪版、凭什么结案”；<br>
+            <b>第三阶段（接口平滑切换）</b>：待制造执行系统稳定后，启用后端预留的标准同步接口，将“人工填凭证号”切换为“接口自动回传凭证号”，核心流程规则无需改动即可平滑升级。</div>
+        </div>
+      </div>
+      <div class="apx-col">
+        <div class="apx-card">
+          <div class="h3">3. 赛题八条验收准则与 31 项端到端自动化测试完整映射矩阵</div>
+          <table class="tbl apx-tbl">
+            <tr><th style="width:95px">准则编号</th><th>赛题验收准则核心要求</th><th>系统落地机制与对应自动化测试覆盖（共 31 项全绿）</th></tr>
+            <tr><td><b>准则一、八</b></td><td>功能具可复现证据，支持正反向追溯</td><td>两张真实样单全生命周期归档测试 + 版本树正反向追溯测试（<b>2 项通过</b>）</td></tr>
+            <tr><td><b>准则二</b></td><td>人工智能边界由服务端权限落实</td><td>22 个写接口外层权限守卫 + 多种智能身份越权攻击测试（<b>5 项通过</b>）</td></tr>
+            <tr><td><b>准则三</b></td><td>变更内容与评估全程留痕、不可篡改</td><td>数据库底层三道防篡改触发器攻击测试 + 退回重提快照归档测试（<b>4 项通过</b>）</td></tr>
+            <tr><td><b>准则四</b></td><td>审批、触发与实际生效分开记录</td><td>核准/触发/首单生效三时点分离 + 三段时钟、升级与代办测试（<b>4 项通过</b>）</td></tr>
+            <tr><td><b>准则五、六</b></td><td>对外自动脱敏，判断可解释可修改</td><td>21类字段与内嵌金额脱敏 + 自然语言查询 + 双尺寸防呆 + 财务锁测试（<b>10 项通过</b>）</td></tr>
+            <tr><td><b>准则七</b></td><td>接受错版纠正、凭证核平与排产回退</td><td>批10完6差4阻断结案 + 首单错用旧图拦截 + 清单/齐套/排产回退测试（<b>6 项通过</b>）</td></tr>
+          </table>
+        </div>
+        <div class="apx-paper">
+          <div class="h3">4. 工业内网零配置部署架构（轻量化后端 + 零编译模块化前端）</div>
+          <div class="small">采用高性能轻量化后端框架直接托管原生模块化前端页面（内置工业级明暗双主题）与轻量级本地数据库。无需安装复杂的前端打包编译环境，无任何外部云服务依赖，<b>一条命令即可在工厂内网断网环境下 100% 稳定启动运行</b>。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const SECS = ["项目解析与架构", "五项核心场景验证", "风控、供应链与测试", "技术细节附录"];
+const slides = [...document.querySelectorAll(".slide")];
+const FORMAL_COUNT = 10;
+const APPENDIX_COUNT = slides.length - FORMAL_COUNT;
+
+slides.forEach((s, i) => {
+  const sec = +s.dataset.sec;
+  const nav = document.createElement("div");
+  nav.className = "nav";
+  const badge = i < FORMAL_COUNT
+    ? `生产变更智能协同系统（正式路演 ${String(i + 1).padStart(2, "0")}/${FORMAL_COUNT}）`
+    : `生产变更智能协同系统 · 技术细节附录（附录${String(i - FORMAL_COUNT + 1).padStart(2, "0")}/0${APPENDIX_COUNT} · 不参与汇报）`;
+  nav.innerHTML = `<span class="brand">${badge}</span><ol>${SECS.map((n, k) =>
+    `<li class="${k + 1 === sec ? "on" : ""}"><b>0${k + 1}</b>${n}</li>`).join("")}</ol>`;
+  s.prepend(nav);
+
+  const foot = document.createElement("div");
+  foot.className = "foot";
+  const pgText = i < FORMAL_COUNT
+    ? `${String(i + 1).padStart(2, "0")} / ${FORMAL_COUNT}`
+    : `附录${String(i - FORMAL_COUNT + 1).padStart(2, "0")}（${i + 1}/${slides.length}）`;
+  foot.innerHTML = `<span>${s.dataset.src}</span><span class="pg">${pgText}</span>`;
+  s.append(foot);
+});
+
+// 02 全景架构看板行：暗线模块、覆盖节点（0-5 列）、系统动作、实机验证证据
+const rows02 = [
+  ["流转计时与催办", "开放规则 2 · 三种时钟", [[1, 2, "审批等待时限 (4小时/24小时)", ""], [3, 3, "旧料消纳不计逾期", ""], [4, 4, "触发后执行计时", "risk-bg"]], "75% 提醒、1倍/2倍阶梯升级、实名代办", "第 03 页 · 48小时逾期实测与 4 项测试"],
+  ["首单换版与切换", "第一层执行 + 供求比对", [[2, 3, "旧料可用天数 对比 新料采购周期", ""], [4, 5, "首张适用工单图稿与首检登记", "key-bg"]], "车间首张工单实用图稿 + 首检合格单", "第 04 页 · 错用旧版图纸自动阻断结案"],
+  ["版本血缘与防呆", "第三层追溯 + 双尺寸", [[0, 1, "三栏隔离 与 返单血缘校验", ""], [4, 5, "版本演进树 与 自然语言查询", ""]], "外尺寸 380 与制造尺寸 370 分栏防呆", "第 05 页 · 山泽六类网线 / 三拓成品线缆"],
+  ["白盒智能与权限", "第二层 15% 硬性分", [[0, 1, "四态库存 与 四维风险", ""], [2, 5, "22 个写接口服务端 403 拦截人工智能身份", "risk-bg"]], "把握度/依据/条款 + 越权拦截安全审计", "第 06 页 · 5 类接口 × 多种智能身份攻击测试"],
+  ["过账核平与风控", "开放规则 1/3 + 延伸沙盘", [[1, 2, "一票否决 与 财务末位会签锁", ""], [3, 4, "物料清单穿透→齐套→产线重排", "key-bg"], [5, 5, "三个 100% 门禁", "risk-bg"]], "批 10 完 6 差 4 阻断 + 罗森泰/高登排产回退", "第 07–10 页 · 31 项自动化测试全绿通过"],
+];
+const g02 = document.getElementById("s02rows");
+if (g02) rows02.forEach(([need, sub, spans, ev, pg]) => {
+  g02.insertAdjacentHTML("beforeend", `<div class="need">${need}<small>${sub}</small></div>`);
+  const lane = document.createElement("div");
+  lane.className = "lane"; lane.style.gridColumn = "2 / span 6";
+  spans.forEach(([a, b, label, cls]) => {
+    lane.insertAdjacentHTML("beforeend",
+      `<div class="span ${cls || ""}" style="left:calc(${a} * 100% / 6 + 3px);width:calc(${b - a + 1} * 100% / 6 - 6px)">${label}</div>`);
+  });
+  g02.append(lane);
+  g02.insertAdjacentHTML("beforeend", `<div class="evi"><b>${ev}</b><span class="muted">${pg}</span></div>`);
+});
+
+// 10 测试分组条形图（单系列，共 31 项，标签精炼不折行）
+const groups10 = [
+  ["流程主线与一票否决", 7],
+  ["人工智能权限403拦截", 5, 1],
+  ["白盒智能与人工复核", 4],
+  ["三种时钟与时限升级", 4],
+  ["财务末位锁与重报价", 3],
+  ["清单、齐套与排产回退", 3],
+  ["版本追溯、脱敏与查询", 2],
+  ["八条验收自检与前端", 2],
+  ["过账凭证核平与结案", 1, 1],
+];
+const bars10 = document.getElementById("s10bars");
+if (bars10) bars10.innerHTML = groups10.map(([n, v, f]) =>
+  `<div class="b ${f ? "f" : ""}"><span class="lab">${n}</span><span class="track"><span class="fill" style="width:${v * 28}px"></span><span class="v">${v}</span>${f ? '<span class="small muted">→ 右侧机制详解</span>' : ""}</span></div>`).join("");
+
+// ?s=N 只显示第 N 页，供逐页截图与坐标采集
+const n = +new URLSearchParams(location.search).get("s");
+if (n) { document.body.classList.add("single"); slides[n - 1]?.classList.add("on"); }
+</script>
+</body>
+</html>

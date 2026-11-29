@@ -903,34 +903,49 @@ export function openOfficialFormModal(ecn) {
           </tbody>
         </table>
 
-        <div class="yl-sec-bar">四、 各单位通知签收、首张工单版本凭证 & 存量实物处置闭环</div>
+        <div class="yl-sec-bar">四、 各单位通知签收 & 车间首张适用工单版本凭证</div>
         <table class="yl-tbl">
           <thead>
             <tr>
-              <th width="12%">执行单位</th>
-              <th width="16%">签收人 / 时间</th>
-              <th width="36%">现场执行反馈 & 首张适用工单凭证</th>
-              <th width="36%">存量实物处置过账凭证（三个 100% 结案门禁）</th>
+              <th width="16%">执行单位</th>
+              <th width="22%">签收状态 / 签收人</th>
+              <th width="34%">现场执行反馈</th>
+              <th width="28%">首张适用工单 / 实产图号 / 凭证号</th>
             </tr>
           </thead>
           <tbody>
-            ${(ecn.required_signoffs || []).map((unit, idx) => {
+            ${(ecn.required_signoffs || []).map((unit) => {
               const s = signoffs[unit] || {};
               const ev = s.execution_evidence;
-              const disp = disps[idx];
               return html`<tr>
                 <td><b>${unit}</b>（${SIGNOFF_DEPT[unit] || unit}）</td>
                 <td>${s.signed ? html`<span class="c-green">✔ ${displayActor(s.signer) || '已签收'}</span><div class="tiny mono">${fmtDate(s.signed_at)}</div>` : html`<span class="c-amber">待签收</span>`}</td>
-                <td>
-                  ${display(s.execution_feedback)}
-                  ${ev ? html`<div class="tiny mono mt4">工单 <b>${ev.work_order}</b> · 实产图号 <b>${ev.actual_version}</b> · 凭证 <b>${ev.voucher_no}</b></div>` : ''}
-                </td>
-                <td>
-                  ${disp ? html`<div><b>${fieldLabel(disp.item_id)}</b>（${disp.method || '待定'} · ${DISPOSITION_STATES[disp.status] || disp.status}）</div>
-                    <div class="tiny mono">已批 ${fmtNum(disp.approved_qty ?? disp.quantity)} / 已完 ${fmtNum(disp.completed_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? disp.quantity : 0))} / 差额 <b>${fmtNum(disp.remaining_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? 0 : disp.quantity))}</b> · 凭证 <b>${display(disp.voucher_no || Object.keys(disp.vouchers || {}).join(', '))}</b></div>` : html`<span class="dim tiny">—</span>`}
-                </td>
+                <td>${display(s.execution_feedback)}</td>
+                <td>${ev ? html`<span class="mono">工单 <b>${ev.work_order}</b> · 图号 <b>${ev.actual_version}</b> · 凭证 <b>${ev.voucher_no}</b></span>` : html`<span class="dim tiny">—</span>`}</td>
               </tr>`;
             })}
+          </tbody>
+        </table>
+
+        <div class="yl-sec-bar">五、 非零存量实物处置过账凭证台账（三个 100% 结案门禁）</div>
+        <table class="yl-tbl">
+          <thead>
+            <tr>
+              <th width="24%">存量项目 / 批次料号</th>
+              <th width="16%">处置方式 / 责任人</th>
+              <th width="18%">当前状态 / 隔离区</th>
+              <th width="22%">已批 / 已完 / 未清差额</th>
+              <th width="20%">库存过账凭证号</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${disps.length ? disps.map((disp) => html`<tr>
+              <td><b>${fieldLabel(disp.item_id)}</b><div class="tiny mono">${[disp.batch_no, disp.material_code].filter(Boolean).join(' · ') || '—'}</div></td>
+              <td><b>${disp.method || '待定'}</b> · ${displayActor(disp.disposition_pic)}</td>
+              <td><span class="${disp.status === 'DISPOSED_COMPLETED' ? 'c-green' : 'c-amber'}">${DISPOSITION_STATES[disp.status] || disp.status}</span>${disp.isolation_location ? html`<div class="tiny dim">${disp.isolation_location}</div>` : ''}</td>
+              <td class="mono">已批 ${fmtNum(disp.approved_qty ?? disp.quantity)} / 已完 ${fmtNum(disp.completed_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? disp.quantity : 0))} / 差额 <b>${fmtNum(disp.remaining_qty ?? (disp.status === 'DISPOSED_COMPLETED' ? 0 : disp.quantity))}</b></td>
+              <td class="mono"><b>${display(disp.voucher_no || Object.entries(disp.vouchers || {}).map(([v, q]) => `${v}(${q})`).join(', '))}</b></td>
+            </tr>`) : html`<tr><td colspan="5" class="center dim">本单无非零存量，处置门禁自动满足</td></tr>`}
           </tbody>
         </table>
 

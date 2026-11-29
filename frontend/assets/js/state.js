@@ -18,7 +18,7 @@ const listeners = new Set();
 export const state = {
   role: load('pcic.role', ROLES[0]),
   desensitize: load('pcic.desens', false),
-  theme: load('pcic.theme', 'dark'),
+  theme: load('pcic.theme', 'light'),
   collapsed: load('pcic.collapsed', false),
   cache: {},
 };

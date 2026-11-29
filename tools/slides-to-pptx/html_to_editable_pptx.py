@@ -969,9 +969,9 @@ def add_textbox_shape(slide, item: dict[str, Any]) -> None:
     nowrap = item.get("nowrap", False)
 
     x, y, w, h = r["x"], r["y"], r["w"], r["h"]
-    # 给非居中、非徽章的文本框略微向右增加余量，防止 Microsoft YaHei 在 PPT 里字宽略大而意外折行
+    # 给非居中、非徽章的文本框略微向右增加余量，但严格不超过父背景框右侧内边距，确保背景框略宽于文字框
     if not is_tag and not is_code and item.get("textAlign", "left") in ("left", "start"):
-        w = min(SLIDE_W_PX - x - 8, w + 10)
+        w = min(SLIDE_W_PX - x - 16, w + 4)
     if is_tag:
         # 徽章略微加宽 6px 保证不折行
         x -= 2

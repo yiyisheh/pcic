@@ -139,14 +139,16 @@ def synthesize_tts(html_text: str) -> tuple[Path | None, float, str]:
     digest = hashlib.md5(f"{TTS_VOICE}:{TTS_RATE}:{cache_spoken}".encode("utf-8")).hexdigest()[:14]
     mp3_path = TTS_DIR / f"tts_{digest}.mp3"
     if not mp3_path.exists() or mp3_path.stat().st_size < 256:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 asyncio.run(edge_tts.Communicate(spoken, TTS_VOICE, rate=TTS_RATE).save(str(mp3_path)))
                 break
             except Exception as err:
-                if attempt == 2:
-                    raise RuntimeError(f"TTS failed for '{spoken}': {err}") from err
-                time.sleep(0.8)
+                if attempt == 1:
+                    est_dur = round(max(2.2, min(6.5, len(spoken) * 0.145)), 2)
+                    print(f"    [TTS Offline Fallback | {est_dur:.2f}s] {spoken}", flush=True)
+                    return None, est_dur, spoken
+                time.sleep(0.4)
     ffprobe_bin = shutil.which("ffprobe")
     assert ffprobe_bin
     out = subprocess.check_output(
@@ -186,6 +188,7 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 # 1. Backend Server & API Helper
 # =====================================================================
 def start_backend() -> tuple[uvicorn.Server, threading.Thread]:
+    os.environ["PCIC_AI_PROVIDER"] = "deterministic"
     if DB_PATH.exists():
         DB_PATH.unlink()
     app = create_app(db_path=str(DB_PATH))
@@ -789,7 +792,7 @@ def record_live_demo() -> Path:
         d.hud("第一幕 1-1 · 建单与原单留存", "业务部·小洪专属视图 · ERP一键导入 · 原单 vs AI vs 人工三栏对照")
         d.sub('登录 <span class="hl">业务部 · 小洪</span>，工作台与权限视图按部门动态隔离。点击新建，一键导入 ERP 返单表。')
         d.click_selector('[data-act="create"]', move_sec=0.45, hold_before=0.12, hold_after=0.6)
-        d.click_selector('[data-import-preset="erp-repeat"]', move_sec=0.45, hold_before=0.12, hold_after=0.9)
+        d.click_selector('[data-import-preset="erp-repeat-xlsx"]', move_sec=0.45, hold_before=0.12, hold_after=0.9)
         d.sub('18 项字段秒填，返单校验兼容老品首次无父单与派生型号；点击关闭，核查真实样单的原单留存。')
         d.click_selector('.modal-h [data-close]', move_sec=0.4, hold_before=0.1, hold_after=0.4)
 
