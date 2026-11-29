@@ -84,6 +84,7 @@ export async function render(root, params, ctx) {
       </div>
       <div class="actions">
         <button class="btn" data-act="print-form" title="生成标准《YL-RD4-001 工程变更申请/通知单》电子签章归档单（可打印/存 PDF）">${icon('stamp')}YL-RD4-001 电子签章单</button>
+        ${xlsxExportLink(ecn)}
         <a class="btn" href="/api/ecns/${enc(ecn.ecn_id)}/export" download="${ecn.ecn_id}.json" title="导出对外脱敏 JSON">${icon('download')}脱敏导出</a>
         ${ecn.status === 'DRAFT' ? html`<button class="btn" data-act="edit">${icon('edit')}编辑表头</button>
           <button class="btn btn-primary" data-act="submit">${icon('send')}提交评估</button>` : ''}
@@ -698,6 +699,11 @@ async function renderAudit(root, { ecn }) {
 /* =====================================================================
    标准《YL-RD4-001 工程变更申请(ECR)通知(ECN)》电子签章归档单预览与打印
    ===================================================================== */
+function xlsxExportLink(ecn, compact = false) {
+  return html`<a class="btn ${compact ? 'btn-sm' : ''}" href="${ecnUrl(ecn.ecn_id, '/export-xlsx')}${state.desensitize ? '?desensitize=true' : ''}"
+    download="${ecn.ecn_id}.xlsx" title="导出标准 YL-RD4-001 Excel 归档表 (.xlsx)">${icon('download')}导出 Excel (.xlsx)</a>`;
+}
+
 export function openOfficialFormModal(ecn) {
   const ident = identity(ecn);
   const inv = ecn.inventory_query || {};
@@ -741,7 +747,8 @@ export function openOfficialFormModal(ecn) {
           <span class="small dim">表单标准：<b>YL-RD4-001 版本 A</b> · 制度依据：<b>YL-SL3-001 D/0</b></span>
           ${state.desensitize ? html`<span class="badge lg b-amber">${icon('eyeoff')}当前为对外脱敏视图</span>` : ''}
         </div>
-        <div class="row gap8">
+        <div class="row wrap gap8">
+          ${xlsxExportLink(ecn, true)}
           <a class="btn btn-sm" href="/api/ecns/${enc(ecn.ecn_id)}/export" download="${ecn.ecn_id}.json">${icon('download')}下载脱敏 JSON</a>
           <button type="button" class="btn btn-primary btn-sm" data-print-now>${icon('stamp')}立即打印 / 存为 PDF</button>
         </div>

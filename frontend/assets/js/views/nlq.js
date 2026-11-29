@@ -3,9 +3,20 @@ import { POST } from '../api.js';
 import { state, session } from '../state.js';
 import { NLQ_PRESETS, RISKS } from '../constants.js';
 import { html, icon, mount, delegate, errMsg, fmtMoney, fmtPct, fmtNum, fmtDate } from '../ui.js';
-import { hbars, levelBadge, diffTable, statusBadge, kpi } from '../components.js';
+import { aiEngineBadge, hbars, levelBadge, diffTable, statusBadge, kpi, fieldLabel, STOCK_STATES } from '../components.js';
 
-const INTENT = { CUSTOMER_FREQUENCY: '客户变更频次', CHANGE_RISK: '变更成本与风险', PRODUCT_HISTORY: '产品变更历史' };
+const INTENT = {
+  CUSTOMER_FREQUENCY: '客户变更频次', CHANGE_RISK: '变更成本与风险',
+  PRODUCT_HISTORY: '产品变更历史', AI_INSIGHT: '变更数据洞察',
+};
+const INSIGHT_FIELDS = {
+  as_of: '统计日期', ecn_count: '变更单总数', status_counts: '变更状态分布',
+  pending_approvals: '待审批单据', inventory_state_counts: '库存核实状态',
+  disposition_status_counts: '存量处置状态', inventory_records: '库存与处置记录',
+  departments: '待审批部门', ecn_id: '变更单号', dispositions: '存量处置',
+  suppliers: '供应商', bill_of_materials: '物料清单', sla_event_count: 'SLA 事件数',
+  RECORDED: '已记录库存', ...STOCK_STATES,
+};
 
 export async function render(root, params, ctx) {
   const history = session('nlq.history') || [];
@@ -67,8 +78,31 @@ function refs(list = []) {
   return html`<div class="row wrap mt12"><span class="tiny mute">引用单据：</span>${list.map((id) => html`<a class="chip" href="#/ecn/${encodeURIComponent(id)}">${id}</a>`)}</div>`;
 }
 
+function insightValue(value) {
+  if (Array.isArray(value)) {
+    return value.length ? html`<ul>${value.map((item) => html`<li>${insightValue(item)}</li>`)}</ul>` : '无记录';
+  }
+  if (value && typeof value === 'object') {
+    const fields = Object.entries(value);
+    return fields.length ? html`<dl class="kv">${fields.map(([key, item]) =>
+      html`<dt>${INSIGHT_FIELDS[key] || fieldLabel(key)}</dt><dd>${insightValue(item)}</dd>`)}</dl>` : '无记录';
+  }
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  return value ?? '—';
+}
+
 function answer(data) {
-  const head = html`<div class="row mb8"><span class="badge b-violet">${INTENT[data.intent] || data.intent}</span><b>${data.summary}</b></div>`;
+  const head = html`<div class="row wrap gap8 mb8"><span class="badge b-violet">${INTENT[data.intent] || data.intent}</span>${aiEngineBadge(data.ai_meta)}</div>
+    <div class="mb8"><b>${data.summary}</b></div>
+    ${data.ai_analysis && data.ai_analysis !== data.summary ? html`<div class="callout info mb12">${icon('sparkles')}${data.ai_analysis}</div>` : ''}`;
+  if (data.intent === 'AI_INSIGHT') {
+    const { inventory_records: inventory, bill_of_materials: bom, ...summary } = data.answer || {};
+    const details = [[INSIGHT_FIELDS.inventory_records, inventory], [INSIGHT_FIELDS.bill_of_materials, bom]];
+    return html`${head}${insightValue(Array.isArray(data.answer) ? data.answer : summary)}
+      ${details.map(([label, rows]) => rows?.length ? html`<details class="snap"><summary>${label}（${rows.length}）</summary>
+        <div class="mt8">${insightValue(rows)}</div></details>` : '')}
+      ${refs(data.references)}`;
+  }
   if (data.intent === 'CUSTOMER_FREQUENCY') {
     return html`${head}<div style="min-width:420px">${hbars(data.answer.map((r) => ({ label: r.customer_name || r.customer_id || '未识别', value: r.count })), { fmt: (v) => `${v} 次` })}</div>${refs(data.references)}`;
   }

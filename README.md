@@ -42,6 +42,25 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 pytest -q
 ```
 
+### 4. 真实 AI 引擎（DeepSeek Flash / Codex CLI）与真实模板导入导出（`.xlsx` / `.pdf` / `.docx` / `.csv`）
+
+- **多引擎 AI 架构 (`backend/llm_client.py`)**：
+  - **默认生产引擎**：`deepseek`（调用 `https://api.deepseek.com/chat/completions`，默认模型 `deepseek-flash`）。支持通过环境变量 `DEEPSEEK_API_KEY`、`PCIC_DEEPSEEK_MODEL`、`PCIC_AI_PROVIDER` 或运行时接口动态配置。
+  - **开发/联调省 Token 引擎**：设置 `PCIC_AI_PROVIDER=codex` 可直接调用本地已登录的 Codex CLI 进行结构化推理；设置 `PCIC_AI_PROVIDER=deterministic` 则使用纯本地制度规则引擎。
+  - **制度硬规则兜底 + 真 AI 深度推理**：`YL-SL3-001 B/0` 财务末位必审、WMS/ERP/MES 库存算术、采购价差公式由确定性引擎 100% 锁定，同时由 `deepseek-flash` 生成非结构化文本建单提取 (`POST /api/ai/extract-form`)、三类评估深度洞察 (`ai_engine.ai_insight` & `risk_insights`) 以及全局业务自然语言问答 (`POST /api/nlq` 的 `AI_INSIGHT` 模式，支持对外脱敏掩码)。
+  - **在线状态与连通性自检**：`GET /api/ai/status` 查看当前引擎与脱敏密钥，`POST /api/ai/config`（传 `{"test": true}`）在线测试 `deepseek-flash` 连通性（前端「规则配置 & 数据同步」页内置可视化切换与测试卡片）。
+- **真实受控模板与多格式导入导出 (`backend/template_io.py` & `templates/`)**：
+  - **3 份真实 `.xlsx` 工业级受控模板（含下拉校验、四方库存盘点区、批量横向导入表、制度说明页）与 2 份真实 `.pdf` 样单**：
+    - `templates/YL-RD4-001_工程变更申请通知单_标准空白模板.xlsx`
+    - `templates/ERP_返单变更导出_三拓KT0469_V2.1.xlsx`
+    - `templates/客户变更通知单_山泽基业_SZ380纸箱.xlsx`
+    - `工程变更申请(ECR)通知(ECN)-增加合格证变更.pdf` & `工程变更申请(ECR)通知(ECN)-纸箱变更.pdf`
+  - **接口清单**：
+    - `GET /api/templates` & `GET /api/templates/{template_id}/download`：列出并下载真实 `.xlsx` / `.pdf` 模板文件。
+    - `POST /api/templates/{template_id}/parse`：一键服务端解析真实 `.xlsx` / `.pdf` 样表并带出表头与四方库存三态数据。
+    - `POST /api/ecns/import-file`：支持上传真实 `.xlsx`、`.pdf`、`.docx`、`.csv`、`.tsv`、`.txt`、`.json` 文件（结合规则解析与 `deepseek-flash` 智能字段补全），自动留存 `source_evidence` 原始快照。
+    - `GET /api/ecns/{ecn_id}/export-xlsx`：将任意 ECN 单据（含表头、变更前后对比、四方库存三态、七方会签、总负责人核准、开发部发行、七单位签收及存量处置凭证）导出为标准可打印 `.xlsx` 工作簿（支持 `?desensitize=true` 对外脱敏导出）。
+
 ---
 
 ## 三、 系统核心架构与功能矩阵（对标赛题 100 + 10 分 & 企业最新答疑）
@@ -120,9 +139,15 @@ pcic/
 │   ├── seed.py                  # 真实 PDF 样单、中评阻断演示单、BOM/WMS/PO/MES 种子数据
 │   ├── workflow_engine.py       # 7 阶段状态机、一票否决、财务末位会签、开放规则 1/2/3、OPA 权限校验
 │   ├── ai_assessor.py           # 可解释 AI 缺漏校验（含纸箱尺寸防呆 & 库存三态）、动态路由、四维风险 Copilot
+│   ├── llm_client.py            # DeepSeek (deepseek-flash) / Codex CLI / 制度规则多引擎客户端
+│   ├── template_io.py           # 真实 YL-RD4-001 .xlsx 模板生成、多格式(.xlsx/.pdf/.docx/.csv)导入解析与 .xlsx 导出
 │   ├── traceability_config.py   # 版本演进树、统计报表、多工厂规则配置、WMS 同步、脱敏、NLQ、八条验收准则自检
 │   ├── supply_chain_sandbox.py  # BOM 上下游传导、工单齐套率计算、罗森泰/高登产线 MES 排产重算与回退
 │   └── requirements.txt         # Python 依赖清单
+├── templates/
+│   ├── YL-RD4-001_工程变更申请通知单_标准空白模板.xlsx
+│   ├── ERP_返单变更导出_三拓KT0469_V2.1.xlsx
+│   └── 客户变更通知单_山泽基业_SZ380纸箱.xlsx
 ├── frontend/
 │   ├── index.html               # 单页应用入口
 │   └── assets/

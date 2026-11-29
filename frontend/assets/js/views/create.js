@@ -3,7 +3,8 @@ import { POST, PATCH, ecnUrl, reference, listEcns } from '../api.js';
 import {
   CHANGE_TYPES, TRIGGER_OPTIONS, TRIGGERS, SWITCH_TYPES, URGENCY, FACTORIES, SCENARIOS, displayActor, displayDept,
 } from '../constants.js';
-import { html, raw, icon, openModal, opts, toast } from '../ui.js';
+import { html, raw, icon, openModal, opts } from '../ui.js';
+import { aiEngineBadge } from '../components.js';
 import { state } from '../state.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -66,6 +67,13 @@ export const IMPORT_PRESETS = {
   },
 };
 
+const SERVER_TEMPLATES = {
+  'erp-repeat-xlsx': '导入真实 ERP 返单 Excel (KT0469 V2.1 .xlsx)',
+  'cust-pack-xlsx': '导入客户包装变更 Excel (山泽纸箱 .xlsx)',
+  'real-pdf-cert': '解析真实 PDF 样单 (三拓合格证 .pdf)',
+  'real-pdf-carton': '解析真实 PDF 样单 (山泽纸箱 .pdf)',
+};
+
 const CSV_FIELD_MAP = {
   ecn_id: 'ecn_id', 'ECN编号': 'ecn_id', '变更单号': 'ecn_id',
   factory_id: 'factory_id', '工厂': 'factory_id',
@@ -116,15 +124,18 @@ function parseCsvLine(line) {
 export function parseImportedText(text) {
   const trimmed = (text || '').replace(/^\uFEFF/, '').trim();
   if (!trimmed) throw new Error('导入文件内容为空');
-  if (trimmed.startsWith('{')) {
-    return JSON.parse(trimmed);
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const data = JSON.parse(trimmed);
+    const first = Array.isArray(data) ? data[0] : data;
+    if (!first || typeof first !== 'object' || Array.isArray(first)) throw new Error('JSON 文件缺少表单记录');
+    return first;
   }
   const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!lines.length) throw new Error('未识别到有效行');
   const firstCols = parseCsvLine(lines[0]);
   const mappedFirst = firstCols.map((c) => CSV_FIELD_MAP[c.replace(/\s+/g, '')] || CSV_FIELD_MAP[c]);
   // Mode A: Header row + Data row
-  if (lines.length >= 2 && mappedFirst.filter(Boolean).length >= 3) {
+  if (lines.length >= 2 && mappedFirst.filter(Boolean).length >= 2) {
     const vals = parseCsvLine(lines[1]);
     const obj = {};
     mappedFirst.forEach((key, idx) => {
@@ -146,61 +157,77 @@ export function parseImportedText(text) {
 
 export function fillFormWithImport(form, rawData) {
   const d = { ...rawData };
+  form._importedInventoryQuery = d.inventory_query;
   const listFields = ['changed_material_codes', 'added_material_codes', 'attachments'];
   for (const lf of listFields) {
-    if (Array.isArray(d[lf])) d[lf] = d[lf].map((x) => (typeof x === 'object' ? (x.name || x.title || x.file) : x)).join(', ');
+    if (Array.isArray(d[lf])) d[lf] = d[lf].map((x) => x?.name || x?.title || x?.file || x).join(', ');
   }
+  if (d.apply_date) d.apply_date = String(d.apply_date).slice(0, 10);
+  if (d.change_trigger) d.change_trigger = TRIGGERS[d.change_trigger] || d.change_trigger;
   const types = Array.isArray(d.change_types)
     ? d.change_types
     : String(d.change_types || '').split(/[,，、;；/|]/).map((s) => s.trim()).filter(Boolean);
 
   let count = 0;
-  for (const [k, v] of Object.entries(d)) {
+  const { parent_ecn_id: parentId, ...otherFields } = d;
+  for (const [k, v] of Object.entries({ parent_ecn_id: parentId, ...otherFields })) {
     if (v === undefined || v === null || k === 'change_types') continue;
     if (k === 'change_scenario') {
-      const radio = form.querySelector(`input[name="change_scenario"][value="${v}"]`);
+      const radio = [...form.querySelectorAll('input[name="change_scenario"]')].find((input) => input.value === v);
       if (radio) { radio.checked = true; count += 1; }
       continue;
     }
-    const el = form.elements[k];
+    const el = form.elements.namedItem(k);
     if (el && 'value' in el) {
+      if (el.tagName === 'SELECT' && ![...el.options].some((option) => option.value === String(v))) {
+        el.add(new Option(String(v), String(v)));
+      }
       el.value = String(v);
       el.classList.add('import-flash');
       setTimeout(() => el.classList.remove('import-flash'), 1200);
+      if (k === 'parent_ecn_id') el.dispatchEvent(new Event('change'));
       count += 1;
     }
   }
-  if (types.length) {
+  if (d.change_types != null) {
     form.querySelectorAll('input[name="change_types"]').forEach((cb) => {
       cb.checked = types.includes(cb.value);
     });
-    count += 1;
+    if (types.length) count += 1;
   }
-  form.parent_ecn_id?.dispatchEvent(new Event('change'));
   form.customer_name?.dispatchEvent(new Event('change'));
   return count;
 }
 
-function downloadCsvTemplate() {
-  const headers = [
-    '工厂', '客户名称', '客户编码', '产品品号', '客户料号', '变更原因', '紧急度', '变更场景',
-    '关联父ECN', '原产品版本', '新产品版本', '切换条件', '切换条件值', '订单量', '变更类别',
-    '变更前状况', '变更后状况', '变更物料', '新增物料', '附件图纸', '价格处理', '费用承担',
-  ];
-  const sample = [
-    'CIXI-HQ', '三拓科技', 'CUST-SANTUO', 'KT0469', 'KT0469-ST-2026', '客户要求', 'URGENT', 'REPEAT_ORDER',
-    'REAL-ECN-20261027-01', 'V2.0', 'V2.1', 'BY_ORDER', 'SO-20261128-88', '3000', '包装、标贴、物料',
-    '沿用V2.0合格证，无REACH二维码', '返单升级V2.1：加印欧盟REACH环保批次二维码', '3304843, 3304911', 'LBL-REACH-QR01',
-    'KT0469_V2.1_客户返单受控规范.pdf', '维持原价', '客户承担',
-  ];
-  const csv = `\uFEFF${headers.join(',')}\r\n${sample.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')}\r\n`;
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'YL-RD4-001_工程变更Excel导入模板.csv';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 500);
+async function importFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  }
+  try {
+    return await POST('/api/ecns/import-file', {
+      filename: file.name, content_base64: btoa(chunks.join('')), use_ai: true,
+    });
+  } catch (error) {
+    const fileType = file.name.split('.').pop().toLowerCase();
+    if (!['csv', 'json'].includes(fileType) || (error.status && error.status < 500)) throw error;
+    const parsedFields = parseImportedText(new TextDecoder().decode(bytes));
+    return {
+      filename: file.name, file_type: fileType, parsed_fields: parsedFields,
+      source_evidence: {
+        import_source_file: file.name, imported_at: new Date().toISOString(),
+        file_type: fileType, raw_snapshot: parsedFields,
+        header_raw: {
+          customer_on_paper: parsedFields.customer_name || '',
+          product_code_on_paper: parsedFields.product_code || '',
+          customer_part_no_on_paper: parsedFields.customer_part_no || '',
+          apply_date: parsedFields.apply_date || today(),
+        },
+      },
+      extracted_warnings: ['无法连接导入服务，已使用浏览器本地解析。'],
+    };
+  }
 }
 
 export function ecnFormBody(v = {}, { ecns = [], customers = [], isNew = true } = {}) {
@@ -245,7 +272,7 @@ export function ecnFormBody(v = {}, { ecns = [], customers = [], isNew = true } 
 export function normalizeForm(data, original = {}) {
   const body = { ...data };
   const prev = original.attachments || [];
-  body.attachments = (data.attachments || []).map((name) => prev.find((a) => (a.name || a.file || a.title) === name) || { name });
+  body.attachments = (data.attachments || []).map((name) => prev.find((a) => (a?.name || a?.file || a?.title) === name) || { name });
   body.change_types = data.change_types || [];
   for (const key of ['customer_name', 'customer_id', 'product_code', 'customer_part_no', 'parent_ecn_id', 'base_product_version',
     'product_version', 'switch_condition_type', 'switch_condition_value', 'change_trigger', 'before_change', 'after_change',
@@ -285,82 +312,108 @@ export async function openCreateModal(ecns) {
         <div class="row wrap between">
           <div class="row gap8">
             <span class="badge lg b-cyan">${icon('download')}结构化导入建单</span>
-            <span class="small text-2">支持上传 <b>Excel (CSV/TSV) / ERP 导出表</b> 或一键载入标准变更样表，自动映射 YL-RD4-001 字段</span>
+            <span class="small text-2">上传 Excel、PDF、Word、CSV、TSV、TXT 或 JSON，自动映射 YL-RD4-001 字段。</span>
           </div>
           <div class="row wrap gap8">
             <label class="btn btn-sm" style="cursor:pointer">
-              ${icon('file')}上传 Excel / CSV
-              <input type="file" accept=".csv,.tsv,.txt,.json" data-import-file class="hidden">
+              ${icon('file')}上传变更文件
+              <input type="file" accept=".xlsx,.pdf,.docx,.csv,.tsv,.txt,.json" data-import-file class="hidden">
             </label>
-            <button type="button" class="btn btn-sm" data-import-preset="erp-repeat" title="从 ERP 导出表自动带出三拓 KT0469 返单变更">
-              ${icon('sparkles')}导入 ERP 返单样表 (KT0469 V2.1)
+            ${Object.entries(SERVER_TEMPLATES).map(([id, label]) => html`
+              <button type="button" class="btn btn-sm" data-import-preset="${id}">${icon('file')}${label}</button>`)}
+            <button type="button" class="btn btn-sm" data-ai-extract aria-expanded="false" aria-controls="ai-extract-panel">
+              ${icon('sparkles')}AI 文本/邮件智能提取建单
             </button>
-            <button type="button" class="btn btn-sm" data-import-preset="cust-pack" title="从客户变更通知表导入山泽纸箱防潮覆膜变更">
-              ${icon('box')}导入客户包装变更表
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-tpl="download" title="下载标准 UTF-8 CSV 模板（Excel 直接打开）">
-              ${icon('download')}下载 Excel 模板
-            </button>
+            <a class="btn btn-ghost btn-sm" data-import-tpl="download" href="/api/templates/blank-xlsx/download" download>
+              ${icon('download')}下载标准 YL-RD4-001 Excel 空白模板 (.xlsx)
+            </a>
           </div>
         </div>
-        <div class="import-status hidden mt8" data-import-msg></div>
+        <details class="snap">
+          <summary>下载 Excel 样表</summary>
+          <div class="row wrap gap8 mt8">
+            <a class="btn btn-ghost btn-sm" href="/api/templates/erp-repeat-xlsx/download" download>${icon('download')}ERP 返单 (.xlsx)</a>
+            <a class="btn btn-ghost btn-sm" href="/api/templates/cust-pack-xlsx/download" download>${icon('download')}客户包装变更 (.xlsx)</a>
+          </div>
+        </details>
+        <div class="hidden mt8" id="ai-extract-panel">
+          <label class="field"><span>客户变更通知</span><textarea class="textarea" data-ai-text placeholder="粘贴客户邮件、微信消息或其他变更通知"></textarea></label>
+          <button type="button" class="btn btn-primary btn-sm mt8" data-ai-run>${icon('sparkles')}AI 智能提取字段</button>
+        </div>
+        <div class="import-status hidden mt8" data-import-msg role="status"></div>
       </div>
       <div class="callout info mb12">${icon('info')}<div>发起人 <b>${displayActor(state.role.actor)} · ${displayDept(state.role.dept)}</b>。各部门均可发起。涉客变更提交前须核对客户与料号，返单变更须关联父 ECN 与原产品版本。</div></div>
       ${ecnFormBody({}, { ecns: list, customers, isNew: true })}`,
     onMount: (form) => {
       wireParent(form, list);
       const msgBox = form.querySelector('[data-import-msg]');
-      const showImportStatus = (sourceName, count, rawSnapshot) => {
-        form._importEvidence = {
-          import_source_file: sourceName,
-          imported_at: new Date().toISOString(),
-          raw_snapshot: rawSnapshot,
-          header_raw: {
-            customer_on_paper: rawSnapshot.customer_name || '',
-            product_code_on_paper: rawSnapshot.product_code || '',
-            customer_part_no_on_paper: rawSnapshot.customer_part_no || '',
-            apply_date: rawSnapshot.apply_date || today(),
-          },
-        };
-        if (!msgBox) return;
-        msgBox.className = 'import-status mt8 callout success';
-        msgBox.innerHTML = String(html`${icon('checkc')}<div>已从 <b>${sourceName}</b> 自动解析并映射 <b>${count}</b> 项 YL-RD4-001 结构化字段，<b>原表原始快照已留存备查</b>（人工核对确认后创建草稿）。</div>`);
+      const showStatus = (kind, content) => {
+        msgBox.className = `import-status mt8 callout ${kind}`;
+        msgBox.innerHTML = String(content);
+      };
+      const controls = form.querySelectorAll('[data-import-preset], [data-import-file], [data-ai-run], button[type="submit"]');
+      const runImport = async (load, badge) => {
+        form._importPending = true;
+        controls.forEach((el) => { el.disabled = true; });
+        showStatus('info', html`${icon('refresh')}正在解析，请稍候…`);
+        try {
+          const result = await load();
+          const fields = result.parsed_fields;
+          const headerCount = fillFormWithImport(form, fields);
+          form._importEvidence = result.source_evidence;
+          form._importedSourcePdf = fields.source_pdf;
+          form._importedAttachments = Array.isArray(fields.attachments) ? fields.attachments : [];
+          const inventoryCount = Object.values(fields.inventory_query || {}).flatMap((group) =>
+            Object.entries(group || {}).filter(([key, value]) => key !== 'quantity_states'
+              && value != null && value !== '' && (!Array.isArray(value) || value.length))).length;
+          const warnings = result.extracted_warnings || [];
+          showStatus(headerCount + inventoryCount ? 'success' : 'warn', html`
+            <div>
+              <div class="row wrap gap8"><span class="badge b-cyan">${badge || `.${result.file_type}`}</span>
+                <b>${result.filename}</b>${aiEngineBadge(result.ai_meta)}</div>
+              <div class="mt8">已映射 ${headerCount + inventoryCount} 项（表头 ${headerCount} 项、库存 ${inventoryCount} 项）。请核对后创建草稿。</div>
+              ${warnings.length ? html`<ul class="mt8">${warnings.map((warning) => html`<li>${warning}</li>`)}</ul>` : ''}
+            </div>`);
+        } catch (error) {
+          showStatus('danger', html`${icon('alert')}导入解析失败：${error.message}`);
+        } finally {
+          form._importPending = false;
+          controls.forEach((el) => { el.disabled = false; });
+        }
       };
       form.querySelectorAll('[data-import-preset]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const preset = IMPORT_PRESETS[btn.dataset.importPreset];
-          if (!preset) return;
-          const count = fillFormWithImport(form, preset.data);
-          showImportStatus(preset.source, count, preset.data);
-          toast(`已导入 ${preset.source}（共填充 ${count} 项字段，原表已留存）`, 'success');
-        });
+        btn.addEventListener('click', () => runImport(() =>
+          POST(`/api/templates/${btn.dataset.importPreset}/parse`, { use_ai: false })));
       });
-      form.querySelector('[data-import-tpl="download"]')?.addEventListener('click', () => {
-        downloadCsvTemplate();
-        toast('已下载 YL-RD4-001 工程变更 Excel 导入模板 (.csv)', 'info');
-      });
-      form.querySelector('[data-import-file]')?.addEventListener('change', async (ev) => {
-        const file = ev.target.files?.[0];
+      form.querySelector('[data-import-file]').addEventListener('change', (event) => {
+        const file = event.target.files?.[0];
         if (!file) return;
-        try {
-          const text = await file.text();
-          const parsed = parseImportedText(text);
-          const count = fillFormWithImport(form, parsed);
-          showImportStatus(file.name, count, parsed);
-          toast(`成功从 ${file.name} 导入 ${count} 项字段（原表快照已留存）`, 'success');
-        } catch (err) {
-          toast(`导入解析失败：${err.message || err}`, 'error');
-        } finally {
-          ev.target.value = '';
+        event.target.value = '';
+        runImport(() => importFile(file));
+      });
+      const panel = form.querySelector('#ai-extract-panel');
+      const textarea = panel.querySelector('[data-ai-text]');
+      form.querySelector('[data-ai-extract]').addEventListener('click', (event) => {
+        const visible = !panel.classList.toggle('hidden');
+        event.currentTarget.setAttribute('aria-expanded', visible);
+        if (visible) textarea.focus();
+      });
+      panel.querySelector('[data-ai-run]').addEventListener('click', () => {
+        const text = textarea.value.trim();
+        if (!text) {
+          showStatus('warn', html`${icon('alert')}请先粘贴客户变更通知。`);
+          textarea.focus();
+          return;
         }
+        runImport(() => POST('/api/ai/extract-form', { filename: 'AI_自由文本提取.txt', text }), 'AI');
       });
     },
     onSubmit: (data, form) => {
-      const payload = normalizeForm(data);
-      if (form?._importEvidence) {
-        payload.source_pdf = form._importEvidence.import_source_file;
-        payload.source_evidence = form._importEvidence;
-      }
+      if (form._importPending) return false;
+      const payload = normalizeForm(data, { attachments: form._importedAttachments });
+      if (form._importedInventoryQuery) payload.inventory_query = form._importedInventoryQuery;
+      if (form._importEvidence) payload.source_evidence = form._importEvidence;
+      if (form._importedSourcePdf) payload.source_pdf = form._importedSourcePdf;
       return POST('/api/ecns', payload);
     },
   });

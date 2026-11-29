@@ -96,7 +96,7 @@ def finance_predecessors(ecn):
 
 
 def prepare_route(tx, ecn, at):
-    routing = recommend_workflow_routing(tx, ecn)
+    routing = recommend_workflow_routing(tx, ecn, use_live_ai=False)
     ecn.required_signoffs = routing["notification_departments"]
     for name, node in routing["departments"].items():
         review = ecn.feasibility_reviews.setdefault(name, Review())
@@ -125,7 +125,7 @@ def prepare_route(tx, ecn, at):
 
 def validate_submission(tx, ecn):
     validate_lineage(tx, ecn)
-    routing = recommend_workflow_routing(tx, ecn)
+    routing = recommend_workflow_routing(tx, ecn, use_live_ai=False)
     fields = BASE_FIELDS | set(routing["required_fields"])
     if ecn.initiator_department and ecn.initiator_department not in SALES_ROLES and not customer_related(ecn):
         fields -= {"customer_name", "customer_part_no"} - set(routing["required_fields"])

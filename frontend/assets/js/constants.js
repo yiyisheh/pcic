@@ -201,6 +201,8 @@ export const NLQ_PRESETS = [
   '统计各客户的变更频次',
   'KT0469 合格证变更的单价涨了多少、有什么风险',
   '查一下YL-CAT6-SZ380改过几次',
+  '汇总当前所有变更单的未清存量与审批卡点',
+  '汇总采购在制、库存待盘点和 SLA 逾期情况',
 ];
 
 export const ECN_FORM_FIELDS = [

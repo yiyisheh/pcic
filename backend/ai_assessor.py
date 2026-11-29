@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal
 
+from . import llm_client
 from .database import DomainError
 from .models import Disposition, ECN, REVIEWERS, State
 from .traceability_config import effective_config, identity
@@ -147,7 +148,33 @@ def cost_impact(tx, ecn):
     }
 
 
-def recommend_workflow_routing(tx, ecn, *, honor_human=True):
+def _enrich(result, ecn, purpose, use_live_ai):
+    if use_live_ai is False or not llm_client.get_ai_config()["live"]:
+        return result
+    compact_rule = {
+        k: result[k] for k in ("missing_fields", "header_candidates", "cost_impact", "change_types", "complexity")
+        if k in result
+    }
+    if "warnings" in result:
+        compact_rule["warning_codes"] = [w.get("code") for w in result["warnings"]]
+    if "risks" in result:
+        compact_rule["risk_levels"] = {k: v.get("level") for k, v in result["risks"].items()}
+    output, meta = llm_client.request_json(
+        f"Provide concise advisory analysis in Chinese for {purpose} (<= 60 words). Return "
+        '{"ai_insight": "short analysis", "risk_insights": ["concrete check"]}. '
+        "Use the supplied rule results as authoritative.",
+        {"ecn_id": ecn.ecn_id, "product_code": ecn.product_code, "before_change": ecn.before_change,
+         "after_change": ecn.after_change, "rule_summary": compact_rule},
+    )
+    insight = output.get("ai_insight")
+    risks = output.get("risk_insights")
+    result["ai_engine"] = {**meta, "ai_insight": insight[:2000] if isinstance(insight, str) else "",
+                           "risk_insights": [risk[:500] for risk in risks[:10] if isinstance(risk, str)]
+                           if isinstance(risks, list) else []}
+    return result
+
+
+def recommend_workflow_routing(tx, ecn, *, honor_human=True, use_live_ai=None):
     inferred_types = classify(ecn)
     routing_assessment = ecn.ai_assessments.get("routing", {})
     human_review = routing_assessment.get("effective_review", routing_assessment.get("current_review")) if honor_human else None
@@ -201,7 +228,7 @@ def recommend_workflow_routing(tx, ecn, *, honor_human=True):
         stages.append({"mode": "SERIAL", "departments": ["财务总监"]})
     stages.append({"mode": "SERIAL", "departments": ["副总经理"]})
     notifications = config["notification_departments"] or ecn.required_signoffs
-    return advice(
+    result = advice(
         ("按人工复核分类及不可免除的制度规则确定会签范围和顺序。" if human_review
          else "结合变更文本、料号、报价及工厂配置确定会签范围和顺序。"),
         [FINANCE_RULE, REVIEW_RULE, f"CONFIG/{ecn.factory_id}"],
@@ -209,6 +236,7 @@ def recommend_workflow_routing(tx, ecn, *, honor_human=True):
         departments=nodes, stages=stages, required_fields=config["required_fields"],
         notification_departments=list(dict.fromkeys(notifications)),
     )
+    return _enrich(result, ecn, "workflow routing", use_live_ai)
 
 
 def relevant_materials(tx, ecn):
@@ -276,7 +304,7 @@ def infer_header(tx, ecn):
     return {key: value for key, value in candidates.items() if not getattr(ecn, key)}
 
 
-def validate_and_aggregate_ecn(tx, ecn):
+def validate_and_aggregate_ecn(tx, ecn, *, use_live_ai=None):
     inferred = ecn.source_evidence.get("ai_inferred_header", {})
     source = ecn.source_pdf or "YL-RD4-001"
     missing = ["表单编号"] if inferred and not ecn.source_evidence.get("form_no_on_paper") else []
@@ -322,7 +350,7 @@ def validate_and_aggregate_ecn(tx, ecn):
                               ecn.dispositions.get("material_purchasing.ordered_wip_qty") and
                               ecn.dispositions["material_purchasing.ordered_wip_qty"].method):
         warn("PURCHASE_WIP_NO_DISPOSITION", f"采购已下单在制 {purchase_wip} 只，缺少消化方式。")
-    if recommend_workflow_routing(tx, ecn)["departments"]["财务部"]["required"] and (
+    if recommend_workflow_routing(tx, ecn, use_live_ai=False)["departments"]["财务部"]["required"] and (
         ecn.feasibility_reviews["财务部"].approved is not True
     ):
         warn("FINANCE_SIGNATURE_MISSING", "新增/变更物料或采购价格变动，缺少财务签核。", FINANCE_RULE)
@@ -332,7 +360,7 @@ def validate_and_aggregate_ecn(tx, ecn):
         warn("PURCHASE_PRICE_CHANGED", f"采购单价变动 {impact['unit_delta_rmb']:.2f} 元"
              + (f"（{percent:+.2f}%）。" if percent is not None else "。"), REVIEW_RULE)
     switch_analysis = compute_switch_plan(tx, candidate_form)
-    return advice(
+    result = advice(
         inferred.get("inference_explanation", "校验表头和纸质库存，并与 WMS、ERP、MES 按料号归集。"),
         [source, REVIEW_RULE, "WMS", "ERP", "MES"], confidence=0.95 if inferred else 1.0,
         missing_fields=missing, header_candidates=candidates, suppliers=suppliers,
@@ -340,6 +368,7 @@ def validate_and_aggregate_ecn(tx, ecn):
         supply_demand_analysis=switch_analysis,
         inventory_candidates=inventory_candidates(tx, candidate_form), warnings=warnings, cost_impact=impact,
     )
+    return _enrich(result, ecn, "form validation and inventory checks", use_live_ai)
 
 
 def department_risks(tx, ecn):
@@ -396,7 +425,7 @@ def department_risks(tx, ecn):
     }
 
 
-def generate_department_copilot(tx, ecn):
+def generate_department_copilot(tx, ecn, *, use_live_ai=None):
     recommendations = []
     for item_id, quantity in inventory_items(ecn):
         if item_id.startswith("material_purchasing"):
@@ -407,22 +436,40 @@ def generate_department_copilot(tx, ecn):
             method, responsible, reason = "搁置", REVIEWERS["计划部"], "隔离原有库存，待计划确认可替代工单。"
         recommendations.append(advice(reason, [REVIEW_RULE, "库存盘点"], 0.85,
                                       item_id=item_id, quantity=quantity, method=method, disposition_pic=responsible))
-    return advice("按交期、成本、质量安规及新增物料库存评估，并逐项提出处置建议。",
-                  [REVIEW_RULE, "WMS", "ERP", "MES"], 0.85,
-                  risks=department_risks(tx, ecn), disposition_recommendations=recommendations)
+    result = advice("按交期、成本、质量安规及新增物料库存评估，并逐项提出处置建议。",
+                    [REVIEW_RULE, "WMS", "ERP", "MES"], 0.85,
+                    risks=department_risks(tx, ecn), disposition_recommendations=recommendations)
+    return _enrich(result, ecn, "department risks and inventory disposition", use_live_ai)
 
 
 ASSESSMENTS = {"validation": validate_and_aggregate_ecn, "routing": recommend_workflow_routing,
                "copilot": generate_department_copilot}
+ASSESSMENT_PURPOSES = {"validation": "form validation and inventory checks", "routing": "workflow routing",
+                       "copilot": "department risks and inventory disposition"}
 
 
-def generate_assessment(tx, ecn, kind, actor, department):
+def assessment_basis(tx, ecn, kind):
     if kind not in ASSESSMENTS:
         raise DomainError("未知评估类型", 404)
     if ecn.status == State.CLOSED:
         raise DomainError("归档单不可新增评估")
-    result = (recommend_workflow_routing(tx, ecn, honor_human=False) if kind == "routing"
-              else ASSESSMENTS[kind](tx, ecn))
+    return (recommend_workflow_routing(tx, ecn, honor_human=False, use_live_ai=False) if kind == "routing"
+            else ASSESSMENTS[kind](tx, ecn, use_live_ai=False))
+
+
+def enrich_assessment(ecn, kind, basis):
+    return _enrich(basis.copy(), ecn, ASSESSMENT_PURPOSES[kind], True)
+
+
+def generate_assessment(tx, ecn, kind, actor, department, *, prepared=None):
+    result = assessment_basis(tx, ecn, kind)
+    if prepared is not None:
+        previous_ecn, enriched = prepared
+        old_basis = {key: value for key, value in enriched.items() if key != "ai_engine"}
+        if (result != old_basis or ecn.before_change != previous_ecn.before_change
+                or ecn.after_change != previous_ecn.after_change):
+            raise DomainError("评估依据已变动，请重新生成评估")
+        result = enriched
     previous = ecn.ai_assessments.get(kind, {})
     ecn.ai_assessments[kind] = {"recommendation": result, "human_reviews": previous.get("human_reviews", []),
                                 "current_review": None,
@@ -458,7 +505,8 @@ def review_assessment(tx, ecn, kind, decision, changes, opinion, actor, departme
         elif kind == "routing":
             if not changes.keys() <= {"change_types"}:
                 raise DomainError("可修改变更分类，必审部门由制度和工厂配置确定", 422)
-            if recommendation != recommend_workflow_routing(tx, ecn, honor_human=False):
+            recorded_route = {key: value for key, value in recommendation.items() if key != "ai_engine"}
+            if recorded_route != recommend_workflow_routing(tx, ecn, honor_human=False, use_live_ai=False):
                 raise DomainError("分类或路由规则已变动，请重新生成评估")
             applied = {"change_types": recommendation["change_types"], **changes}
         elif kind == "copilot":

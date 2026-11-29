@@ -3,7 +3,9 @@ import { GET, PUT, POST, enc, reference, rules as loadRules } from '../api.js';
 import { isRole } from '../state.js';
 import { FACTORIES, CHANGE_TYPES, REVIEW_DEPTS, SIGNOFFS, ECN_FORM_FIELDS } from '../constants.js';
 import { html, raw, icon, mount, delegate, act, opts, errorBox, fmtTime, fmtNum, display } from '../ui.js';
-import { fieldLabel } from '../components.js';
+import { aiEngineBadge, fieldLabel } from '../components.js';
+
+const AI_PROVIDERS = [['deepseek', 'DeepSeek'], ['codex', 'Codex CLI'], ['deterministic', '制度规则引擎']];
 
 export async function render(root) {
   let factory = 'CIXI-HQ';
@@ -19,6 +21,8 @@ export async function render(root) {
           <select class="select sm" style="width:120px" data-act="scope">${opts([['DEFAULT', 'DEFAULT 默认'], ...CHANGE_TYPES.map((t) => [t, t])], scope)}</select></span></div>
         <div class="card-b" id="cfg"></div></div>
       <div class="col gap12">
+        <div class="card"><div class="card-h"><h3>${icon('sparkles')}AI 引擎配置与连通性状态</h3><span class="sub">DeepSeek Flash / Codex</span></div>
+          <div class="card-b" data-ai-config><div class="small dim">正在读取 AI 配置…</div></div></div>
         <div class="card"><div class="card-h"><h3>${icon('database')}WMS 库存实时同步</h3><span class="sub">POST /factories/{id}/inventory/sync</span></div>
           <div class="card-b"><div class="row mb12"><span class="dim small grow">从外部 WMS/ERP 快照拉取 ${FACTORIES[factory]} 库存，校验后写入并记录审计。</span>
             <button class="btn btn-primary" data-act="sync">${icon('refresh')}立即同步</button></div><div id="sync-result"></div></div></div>
@@ -91,5 +95,53 @@ export async function render(root) {
       <span class="badge b-amber ml-auto">${r.warnings.length} 项风险</span></div>
       ${r.warnings.length ? html`<div class="chips">${r.warnings.map((w) => html`<span class="badge ${label[w.risk]?.[1] || 'b-slate'}">${w.item_id} · ${label[w.risk]?.[0] || w.risk}${w.difference ? ` ${w.difference > 0 ? '+' : ''}${w.difference}` : ''}</span>`)}</div>` : ''}`);
   });
-  await loadConfig();
+  await Promise.all([loadConfig(), loadAIConfig(root.querySelector('[data-ai-config]'))]);
+}
+
+async function loadAIConfig(el) {
+  function draw(status) {
+    const connectivity = status.connectivity;
+    mount(el, html`
+      <div class="row wrap gap8 mb12">${aiEngineBadge(status)}
+        <span class="badge ${status.live ? 'b-green' : 'b-slate'}">${status.live ? '在线调用已启用' : '离线模式'}</span></div>
+      <dl class="kv mb12"><dt>提供方</dt><dd class="mono">${status.provider}</dd>
+        <dt>模型</dt><dd class="mono">${status.model}</dd>
+        <dt>DeepSeek API Key</dt><dd class="mono">${status.api_key_masked || '未配置'}</dd></dl>
+      <form class="col gap8">
+        <label class="field"><span>选择 AI 引擎</span><select class="select" name="provider">${opts(AI_PROVIDERS, status.provider)}</select></label>
+        <div class="row wrap gap8">
+          <button class="btn" type="submit" value="save">${icon('check')}保存引擎</button>
+          <button class="btn btn-primary" type="submit" value="test">${icon('refresh')}测试 AI 连通性</button>
+        </div>
+      </form>
+      ${connectivity ? html`<div class="callout ${connectivity.ok ? 'success' : 'warn'} mt8" role="status">
+        ${icon(connectivity.ok ? 'checkc' : 'alert')}<div>
+          ${connectivity.ok ? 'AI 连通性测试通过' : status.provider === 'deterministic' ? '制度规则引擎在本地运行' : 'AI 连通性测试未通过'}
+          <div class="mt8">${aiEngineBadge(connectivity.ai_meta)}</div>
+        </div></div>` : ''}`);
+    el.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const select = form.elements.namedItem('provider');
+      if (select.disabled) return;
+      const provider = select.value;
+      const test = event.submitter?.value === 'test';
+      const controls = [...form.elements];
+      controls.forEach((control) => { control.disabled = true; });
+      try {
+        const updated = await act(event.submitter, () => POST('/api/ai/config', {
+          provider, model: provider === status.provider ? status.model : null, test,
+        }), test ? undefined : '已保存 AI 引擎');
+        if (updated) draw(updated);
+      } finally {
+        controls.forEach((control) => { control.disabled = false; });
+      }
+    });
+  }
+
+  try {
+    draw(await GET('/api/ai/status'));
+  } catch (error) {
+    mount(el, errorBox(error));
+  }
 }

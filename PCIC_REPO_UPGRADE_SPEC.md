@@ -51,3 +51,29 @@
    - AI 身份 (`X-Department: AI`) 尝试代批或结案被 `403` 硬性拦截。
    - `GET /api/acceptance-criteria` 返回八条硬性验收准则与四大案例对标证据。
 3. 运行 `pytest` 确保全部测试（原有 18 项 + 新增专项测试）100% 绿灯通过，并检查前端 JS 语法 (`node --check`) 无误。
+
+---
+
+## 7. 真实 AI 接口 (`deepseek-flash` / Codex CLI) 与真实受控模板导入导出 (`.xlsx` / `.pdf` / `.docx` / `.csv`) 升级落地
+
+### 7.1 多引擎 AI 架构 (`backend/llm_client.py`)
+1. **生产与开发双轨引擎**：
+   - **开发验证阶段**：支持 `PCIC_AI_PROVIDER=codex` 调用本地已登录的 Codex CLI 进行 JSON 结构化推理验证，零 API Token 消耗。
+   - **生产运行阶段**：默认启用 `PCIC_AI_PROVIDER=deepseek`，调用 DeepSeek 官方 API (`https://api.deepseek.com/chat/completions`) 的 **`deepseek-flash`** 模型（带 `reasoning_content` 推理链摘要与 `response_format={"type": "json_object"}` 结构化输出）。
+   - **自动化测试保护**：在 `pytest` 环境下默认启用确定性规则引擎（除非设置 `PCIC_FORCE_LIVE_AI=1`），确保 44 项全链路回归测试高速、稳定、零 Token 消耗。
+2. **四大 AI 实时赋能场景（遵循“硬规则兜底 + 真 AI 推理 + 人工清醒复核”）**：
+   - **状态与连通性管理 (`GET /api/ai/status`, `POST /api/ai/config`)**：支持在线切换 `deepseek` / `codex` / `deterministic` 并一键实测 `deepseek-flash` 连通性。
+   - **自由文本/邮件/通知智能提取建单 (`POST /api/ai/extract-form`)**：将非结构化客户变更通知自动提取为 `YL-RD4-001` 结构化草稿字段与四方库存数据。
+   - **三类 AI 评估深度洞察 (`POST /api/ecns/{id}/assessments/{validation|routing|copilot}`)**：在锁定 `YL-SL3-001 B/0` 财务末位必审、库存算术与尺寸防呆硬规则的基础上，由 `deepseek-flash` 生成 `ai_engine.ai_insight` 与 `risk_insights` 深度风险洞察。
+   - **全局自然语言业务洞察 (`POST /api/nlq`)**：在保留高频意图精准匹配的基础上，支持用 `deepseek-flash` 针对全库 ECN 审批卡点、未清存量、供应商与 BOM 进行跨单汇总问答（`AI_INSIGHT`），并在 `desensitize=true` 时对上下文与输出执行双向脱敏掩码。
+
+### 7.2 真实《YL-RD4-001》受控模板与多格式导入导出引擎 (`backend/template_io.py` & `templates/`)
+1. **真实物理 `.xlsx` 模板库 (`templates/`)**：
+   - `YL-RD4-001_工程变更申请通知单_标准空白模板.xlsx`（含 Sheet1 仿真受控申请单 + 下拉数据验证 + 四方库存三态盘点区、Sheet2 批量导入横向表头、Sheet3 填写规范与 `YL-SL3-001` 制度说明）。
+   - `ERP_返单变更导出_三拓KT0469_V2.1.xlsx`（三拓 `KT0469` 返单真实 `.xlsx` 样表）。
+   - `客户变更通知单_山泽基业_SZ380纸箱.xlsx`（山泽 `380×380×280` 纸箱变更真实 `.xlsx` 样表）。
+   - 同时挂载仓库内 2 份真实扫描样单 PDF（`工程变更申请(ECR)通知(ECN)-增加合格证变更.pdf`、`工程变更申请(ECR)通知(ECN)-纸箱变更.pdf`）。
+2. **多格式文件导入与受控归档导出 API**：
+   - `GET /api/templates` & `GET /api/templates/{id}/download` & `POST /api/templates/{id}/parse`：真实模板列表、物理文件下载与服务端一键解析。
+   - `POST /api/ecns/import-file`：支持上传 `.xlsx`（二维表单/横向表/键值表）、`.pdf`（`pdfplumber` 文本与表格提取 + 样单转录）、`.docx`（Word 段落与表格）、`.csv`、`.tsv`、`.txt`、`.json`，融合规则提取与 `deepseek-flash` 智能补全，自动留存 `source_evidence` 原表快照与四方库存三态。
+   - `GET /api/ecns/{id}/export-xlsx`：使用 `openpyxl` 导出带完整表头、变更前后对比、四方库存三态、七方会签、总负责人核准、开发部发行、七单位签收与存量处置凭证的双 Sheet 标准可打印 `.xlsx` 工作簿（支持 `?desensitize=true` 对外脱敏）。

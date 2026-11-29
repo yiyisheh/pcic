@@ -4,8 +4,9 @@ from collections import Counter
 from copy import deepcopy
 from datetime import date
 
+from . import llm_client
 from .database import DomainError
-from .models import ChangeType, ECNForm, REVIEWERS, SIGNOFFS, now
+from .models import ChangeType, ECN, ECNForm, REVIEWERS, SIGNOFFS, State, now
 from .seed import TRIGGERS
 from pydantic import BaseModel, Field
 
@@ -246,10 +247,9 @@ def mask_sensitive_data(data, customers=()):
     return redact(data)
 
 
-def natural_language_query(tx, query, as_of=None):
+def _match_query(tx, query, as_of):
     from .ai_assessor import cost_impact, department_risks
 
-    as_of = as_of or now().date()
     if "频次" in query and ("各客户" in query or "排行" in query):
         ranking = statistics(tx)["customer_frequency"]
         return {"intent": "CUSTOMER_FREQUENCY", "answer": ranking,
@@ -283,4 +283,104 @@ def natural_language_query(tx, query, as_of=None):
         return {"intent": "PRODUCT_HISTORY", "answer": {"count": len(result["changes"]), **result},
                 "summary": f"{product} 在查询期间共有 {len(result['changes'])} 次变更。",
                 "references": [row["ecn_id"] for row in result["changes"]]}
-    raise DomainError("无法识别查询，请输入产品品号、变更风险或客户频次", 422)
+    return None
+
+
+DOMAIN_QUERY = re.compile(
+    r"变更|库存|呆滞|审批|批准|会签|签收|财务|采购|供应商|工单|订单|排产|齐套|客户|产品|制造|三拓|山泽|风险|"
+    r"(?<![a-z0-9])(?:ECN|ECR|BOM|SLA|inventory|manufacturing|changes?|products?|customers?|risks?|approvals?|"
+    r"suppliers?|work orders?|dispositions?)(?![a-z0-9])",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def _business_snapshot(tx, query, as_of):
+    ecns = [ECN.model_validate(raw) for raw in tx.all("ecn") if raw["apply_date"] <= as_of.isoformat()]
+    ecns.sort(key=lambda ecn: (ecn.apply_date, ecn.ecn_id), reverse=True)
+    casefold = query.casefold()
+    focused = [ecn for ecn in ecns if any(
+        value and re.search(rf"(?<![\w-]){re.escape(value.casefold())}(?![\w-])", casefold, re.ASCII)
+        for value in (ecn.ecn_id, ecn.product_code)
+    )]
+    if focused:
+        ecns = focused
+    statuses = Counter(ecn.status.value for ecn in ecns)
+    pending = []
+    dispositions = Counter()
+    inventory = Counter()
+    for ecn in ecns:
+        reviews = [name for name, entry in ecn.feasibility_reviews.items()
+                   if entry.required and entry.status in {"PENDING", "EXPIRED"}]
+        if ecn.status == State.EVALUATION and reviews:
+            pending.append({"ecn_id": ecn.ecn_id, "departments": reviews})
+        elif ecn.status == State.FINAL:
+            pending.append({"ecn_id": ecn.ecn_id, "departments": ["副总经理"]})
+        dispositions.update(entry.status for entry in ecn.dispositions.values())
+        for group in ecn.inventory_query.model_dump().values():
+            inventory.update(group["quantity_states"].values())
+    snapshot = {
+        "as_of": as_of.isoformat(), "ecn_count": len(ecns), "status_counts": dict(statuses),
+        "pending_approvals": pending, "inventory_state_counts": dict(inventory),
+        "disposition_status_counts": dict(dispositions),
+    }
+    if re.search(r"库存|处置|呆滞|inventory|dispositions?", query, re.IGNORECASE):
+        snapshot["inventory_records"] = [
+            {"ecn_id": ecn.ecn_id, "inventory_query": ecn.inventory_query.model_dump(mode="json"),
+             "dispositions": {key: entry.model_dump(mode="json") for key, entry in ecn.dispositions.items()}}
+            for ecn in ecns[:15]
+        ]
+    if re.search(r"供应商|采购|suppliers?", query, re.IGNORECASE):
+        snapshot["suppliers"] = sorted({item["supplier"] for item in tx.all("item") if item.get("supplier")})
+    if re.search(r"BOM|齐套", query, re.IGNORECASE):
+        products = {ecn.product_code for ecn in focused}
+        snapshot["bill_of_materials"] = [row for row in tx.all("bom") if not products or row["parent"] in products]
+    if re.search(r"SLA|超时|逾期", query, re.IGNORECASE):
+        snapshot["sla_event_count"] = sum(len(ecn.sla_events) for ecn in ecns)
+    return snapshot, ecns
+
+
+def natural_language_query(tx, query, as_of=None, *, desensitize=False):
+    as_of = as_of or now().date()
+    live = llm_client.get_ai_config()["live"]
+    result = _match_query(tx, query, as_of)
+    context = result
+    if result is None:
+        if not DOMAIN_QUERY.search(query):
+            raise DomainError("无法识别查询，请输入产品品号、变更风险或客户频次", 422)
+        snapshot, ecns = _business_snapshot(tx, query, as_of)
+        result = {
+            "intent": "AI_INSIGHT", "answer": snapshot,
+            "summary": f"截至 {as_of}，相关变更单共 {snapshot['ecn_count']} 张，其中 {len(snapshot['pending_approvals'])} 张待审批。",
+            "ai_meta": llm_client.deterministic_meta(), "references": [ecn.ecn_id for ecn in ecns],
+        }
+        if live:
+            context = {
+                "summary": result["summary"],
+                "snapshot": snapshot,
+                "recent_ecns": [ecn.model_dump(mode="json", include={
+                    "ecn_id", "status", "apply_date", "factory_id", "customer_name",
+                    "product_code", "change_types", "before_change", "after_change",
+                }) for ecn in ecns[:8]],
+            }
+    if live:
+        payload = {"query": query, "as_of": as_of.isoformat(), "evidence": context}
+        if desensitize:
+            identities = tx.all("ecn")
+            customers = tx.all("customer")
+            payload = mask_sensitive_data({**payload, "identities": identities}, customers)
+            del payload["identities"]
+        analysis, meta = llm_client.request_json(
+            'Answer the ECN question concisely in Chinese (<= 120 words) using the supplied records. Return JSON {"summary": "..."}. '
+            "Cite only ECN IDs present in the evidence.",
+            payload,
+        )
+        summary = analysis.get("summary")
+        if desensitize:
+            sanitized = mask_sensitive_data({"summary": summary, "meta": meta, "identities": identities}, customers)
+            summary, meta = sanitized["summary"], sanitized["meta"]
+        result["ai_meta"] = meta
+        if isinstance(summary, str) and summary.strip():
+            result["ai_analysis"] = summary[:2500]
+            if result["intent"] == "AI_INSIGHT":
+                result["summary"] = result["ai_analysis"]
+    return mask_sensitive_data(result, tx.all("customer")) if desensitize else result

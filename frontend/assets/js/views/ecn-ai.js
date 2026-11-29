@@ -3,7 +3,7 @@ import { POST, ecnUrl } from '../api.js';
 import { state } from '../state.js';
 import { WARNING_LABELS, RISKS, CHANGE_TYPES, DISPOSITION_METHODS, REVIEW_DEPTS, REVIEWERS, displayActor } from '../constants.js';
 import { html, raw, icon, mount, delegate, act, openModal, opts, fmtNum, fmtMoney, fmtPct, display, empty, toast } from '../ui.js';
-import { explain, conf, levelBadge, ruleChips, fieldLabel, STOCK_STATES } from '../components.js';
+import { aiEngineBadge, explain, conf, levelBadge, ruleChips, fieldLabel, STOCK_STATES } from '../components.js';
 
 const KINDS = {
   validation: { n: 1, title: '缺漏校验与存量自动归集', sub: '表头漏填推理 · WMS/ERP/MES 存量归集 · 合规预警', ico: 'search', draftOnly: true },
@@ -57,13 +57,14 @@ function panel(ecn, kind, meta, closed) {
   const current = entry?.current_review;
   const notDraft = meta.draftOnly && ecn.status !== 'DRAFT';
   return html`<section class="ai-panel">
-    <div class="ai-h"><span class="ai-num">${meta.n}</span>
+    <div class="ai-h row wrap"><span class="ai-num">${meta.n}</span>
       <div class="grow"><h3>${meta.title}</h3><div class="sub">${meta.sub} · <span class="mono">POST /assessments/${kind}</span></div></div>
+      ${aiEngineBadge(rec?.ai_engine)}
       ${rec ? conf(rec.confidence) : ''}
       ${current ? decisionBadge(current) : rec ? html`<span class="badge b-slate">仅供参考 · 待人工核对</span>` : ''}
       <button class="btn btn-sm" data-gen="${kind}" ${raw(closed ? 'disabled' : '')}>${icon(rec ? 'refresh' : 'sparkles')}${rec ? '重新生成参考' : '生成 AI 参考'}</button>
     </div>
-    <div class="ai-body">${rec ? html`${body(kind, rec, ecn)}<div class="mt12">${explain(rec, { label: '总体依据' })}</div>`
+    <div class="ai-body">${rec ? html`${body(kind, rec, ecn)}${engineInsight(rec.ai_engine)}<div class="mt12">${explain(rec, { label: '总体依据' })}</div>`
       : empty(closed ? '归档单不可新增评估' : '尚未生成，点击右上角「生成 AI 参考」', 'sparkles')}</div>
     ${rec ? html`<div class="decision-bar">
       <div class="dec-label">人工清醒决策<b>${effective ? DECISION_STYLE[effective.decision][0] : '未复核'}</b>${effective?.actor ? html`<span>责任人：${displayActor(effective.actor)}</span>` : ''}</div>
@@ -77,6 +78,18 @@ function panel(ecn, kind, meta, closed) {
         <span class="dim">${r.opinion || '—'}</span>
         ${Object.keys(r.applied || {}).length ? html`<span class="chips ml-auto">${Object.entries(r.applied).map(([k, v]) => html`<span class="chip data">${fieldLabel(k)}=${display(typeof v === 'object' && !Array.isArray(v) ? Object.values(v).join('/') : v)}</span>`)}</span>` : ''}</div>`)}</div></div>` : ''}
   </section>`;
+}
+
+function engineInsight(engine) {
+  const { ai_insight: insight, risk_insights: risks, reasoning_summary: reasoning } = engine || {};
+  if (!insight && !risks?.length && !reasoning) return '';
+  const engineName = engine.model === 'deepseek-flash' ? 'DeepSeek Flash' : engine.model || engine.provider;
+  return html`<div class="callout info mt12">${icon('sparkles')}<div>
+    <b>AI 深度推理洞察${engineName ? ` (${engineName})` : ''}</b>
+    ${insight ? html`<div class="mt8">${insight}</div>` : ''}
+    ${risks?.length ? html`<ul class="mt8">${risks.map((risk) => html`<li>${risk}</li>`)}</ul>` : ''}
+    ${reasoning ? html`<div class="small text-2 mt8">${reasoning}</div>` : ''}
+  </div></div>`;
 }
 
 function decisionBadge(review) {

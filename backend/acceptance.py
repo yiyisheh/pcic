@@ -16,9 +16,9 @@ def acceptance_criteria(tx):
     old_stock = demo.dispositions["material_warehouse.stock_qty"]
     clock = workflow.workflow_clock(demo)
     bom = supply.analyze_bom_propagation(tx, "BOX-SZ-380", "CIXI-HQ")
-    validation = ai.validate_and_aggregate_ecn(tx, carton)
+    validation = ai.validate_and_aggregate_ecn(tx, carton, use_live_ai=False)
     masked = trace.mask_sensitive_data(certificate.model_dump(mode="json"), tx.all("customer"))
-    stages = ai.recommend_workflow_routing(tx, carton)["stages"]
+    stages = ai.recommend_workflow_routing(tx, carton, use_live_ai=False)["stages"]
     finance_serial = any(stage == {"mode": "SERIAL", "departments": ["财务部"]} for stage in stages)
     denied = [event["log_id"] for event in events if event["action"] == "AI_ACTION_DENIED"]
     manual = [event["log_id"] for event in carton_events if event["action"] in {"AI_ACCEPT", "AI_MODIFY", "AI_OVERRIDE"}]

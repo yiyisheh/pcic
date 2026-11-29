@@ -78,6 +78,19 @@ export function kpi(label, value, { unit = '', foot = '', ico = 'chart', color =
 }
 
 /* ---------------- Explainability ---------------- */
+export function aiEngineBadge(meta) {
+  if (!meta?.provider) return '';
+  const providers = {
+    deepseek: ['DeepSeek', 'b-cyan'],
+    codex: ['Codex CLI', 'b-violet'],
+    deterministic: ['制度规则引擎', 'b-slate'],
+    rule_fallback: ['制度规则引擎', 'b-slate'],
+  };
+  const [label, color] = providers[meta.provider] || [meta.provider, 'b-slate'];
+  const model = meta.model && !['rules', 'codex-cli'].includes(meta.model) ? ` (${meta.model})` : '';
+  return html`<span class="badge ${color}">${icon('sparkles')}${label}${model}</span>`;
+}
+
 export function ruleChips(refs = []) {
   return html`<span class="chips">${(refs || []).map((r) =>
     html`<span class="chip ${/YL-SL3|§|B\/0/.test(r) ? 'rule' : 'data'}">${r}</span>`)}</span>`;

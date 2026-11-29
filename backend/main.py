@@ -1,21 +1,27 @@
+import base64
+import binascii
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 from uuid import uuid4
 
 import anyio
 from fastapi import Depends, FastAPI, Header, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, SecretStr, StringConstraints, TypeAdapter, ValidationError, model_validator
+from starlette.datastructures import UploadFile
 
 from . import ai_assessor as ai
+from . import llm_client
 from . import supply_chain_sandbox as supply
 from . import traceability_config as trace
+from . import template_io
 from . import workflow_engine as workflow
 from .acceptance import acceptance_criteria
 from .database import DomainError, Repository, Store
@@ -137,6 +143,36 @@ class NLQRequest(BaseModel):
     as_of: date | None = None
 
 
+class AIConfigRequest(BaseModel):
+    provider: Literal["deepseek", "codex", "deterministic", "hybrid", "rule_fallback"] | None = None
+    model: str | None = None
+    api_key: SecretStr | None = None
+    enabled: bool | None = None
+    test_connectivity: bool = False
+    test: bool = False
+
+
+class AIExtractRequest(BaseModel):
+    text: str = Field(min_length=1)
+    filename: str = "form.txt"
+
+
+class ImportOptions(BaseModel):
+    use_ai: bool = True
+
+
+class ImportRequest(ImportOptions):
+    filename: str = Field(min_length=1)
+    content_base64: str | None = None
+    text: str | None = None
+
+    @model_validator(mode="after")
+    def one_content_source(self):
+        if (self.content_base64 is None) == (self.text is None):
+            raise ValueError("提供 content_base64 或 text 中的一项")
+        return self
+
+
 class ScheduleRequest(BaseModel):
     decision: Literal["CONFIRM", "ROLLBACK"]
 
@@ -196,6 +232,7 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
         store = Store(path)
         application.state.store = store
         try:
+            application.state.template_paths = template_io.ensure_templates()
             seed_database(store, Path(knowledge_path))
             async with anyio.create_task_group() as tasks:
                 tasks.start_soon(monitor_sla, store)
@@ -237,6 +274,77 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
         rows = [row for row in tx.all("ecn") if status is None or row["status"] == status]
         return view(tx, rows, desensitize)
 
+    @app.get("/api/ai/status")
+    def ai_status():
+        return llm_client.get_ai_config()
+
+    @app.post("/api/ai/config")
+    def ai_config(body: AIConfigRequest):
+        status = llm_client.set_ai_config(provider=body.provider, model=body.model, enabled=body.enabled,
+                                          api_key=body.api_key.get_secret_value() if body.api_key else None)
+        if body.test or body.test_connectivity:
+            output, meta = llm_client.request_json('Connectivity check. Return {"ok": true}.', {})
+            status["connectivity"] = {"ok": meta["live"] and output.get("ok") is True, "ai_meta": meta}
+        return status
+
+    @app.post("/api/ai/extract-form")
+    def ai_extract_form(body: AIExtractRequest, tx: Reader):
+        # The supplied filename is evidence. This endpoint always receives text.
+        return template_io.parse_form_text(body.filename, body.text, tx)
+
+    def template_path(request, template_id):
+        candidate = request.app.state.template_paths.get(template_id)
+        if candidate is None or not candidate.is_file():
+            raise DomainError("模板文件不存在", 404)
+        return candidate
+
+    @app.get("/api/templates")
+    def templates(request: Request):
+        return [{"id": key, "filename": path.name, "file_type": path.suffix[1:],
+                 "download_url": f"/api/templates/{key}/download"}
+                for key, path in request.app.state.template_paths.items() if path.is_file()]
+
+    @app.get("/api/templates/{template_id}/download")
+    def download_template(template_id: str, request: Request):
+        candidate = template_path(request, template_id)
+        media_type = template_io.XLSX_TYPE if candidate.suffix == ".xlsx" else "application/pdf"
+        return FileResponse(candidate, filename=candidate.name, media_type=media_type)
+
+    @app.post("/api/templates/{template_id}/parse")
+    def parse_template(template_id: str, request: Request, tx: Reader, body: ImportOptions | None = None):
+        candidate = template_path(request, template_id)
+        return template_io.parse_uploaded_file(candidate.name, candidate.read_bytes(), tx, (body or ImportOptions()).use_ai)
+
+    @app.post("/api/ecns/import-file")
+    async def import_file(request: Request, tx: Reader):
+        media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if media_type == "multipart/form-data":
+            try:
+                async with request.form(max_files=1, max_fields=4) as form:
+                    upload = form.get("file")
+                    if not isinstance(upload, UploadFile) or not upload.filename:
+                        raise DomainError("请提供 file 文件", 422)
+                    options = ImportOptions.model_validate({"use_ai": form.get("use_ai", True)})
+                    content = await upload.read(template_io.MAX_IMPORT_SIZE + 1)
+                    filename = upload.filename
+            except AssertionError as exc:
+                raise DomainError("此服务请使用 JSON 导入文件", 415) from exc
+        elif media_type == "application/json" or media_type.endswith("+json"):
+            try:
+                options = ImportRequest.model_validate(await request.json())
+                filename = options.filename
+                if options.content_base64 is not None:
+                    if len(options.content_base64) > 4 * ((template_io.MAX_IMPORT_SIZE + 2) // 3):
+                        raise DomainError("文件超过 15 MiB", 413)
+                    content = base64.b64decode(options.content_base64, validate=True)
+                else:
+                    content = options.text.encode("utf-8")
+            except (json.JSONDecodeError, UnicodeError, binascii.Error) as exc:
+                raise DomainError("无法读取 JSON 或 Base64 内容", 422) from exc
+        else:
+            raise DomainError("使用 JSON 或 multipart/form-data 导入文件", 415)
+        return await anyio.to_thread.run_sync(template_io.parse_uploaded_file, filename, content, tx, options.use_ai)
+
     @app.post("/api/ecns", status_code=201, dependencies=HUMAN_ACTION)
     def create(body: CreateForm, person: Operator, tx: Writer):
         form = ECNForm.model_validate(body.model_dump(exclude={"ecn_id"}))
@@ -250,6 +358,13 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
     def export_ecn(ecn_id: str, tx: Reader):
         content = view(tx, tx.ecn(ecn_id).model_dump(mode="json"), True)
         return JSONResponse(content, headers={"Content-Disposition": "attachment; filename=ecn.json"})
+
+    @app.get("/api/ecns/{ecn_id}/export-xlsx")
+    def export_xlsx(ecn_id: str, tx: Reader, desensitize: bool = False):
+        data = view(tx, tx.ecn(ecn_id).model_dump(mode="json"), desensitize)
+        filename = quote(f"{ecn_id}.xlsx", safe="")
+        return Response(template_io.export_ecn_xlsx(data), media_type=template_io.XLSX_TYPE,
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"})
 
     @app.get("/api/ecns/{ecn_id}/audit")
     def audit(ecn_id: str, tx: Reader, desensitize: bool = False):
@@ -353,8 +468,17 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
         return view(tx, entry, desensitize)
 
     @app.post("/api/ecns/{ecn_id}/assessments/{kind}")
-    def assess(ecn_id: str, kind: Assessment, person: Operator, tx: Writer, desensitize: bool = False):
-        return view(tx, ai.generate_assessment(tx, tx.ecn(ecn_id), kind, *person), desensitize)
+    def assess(ecn_id: str, kind: Assessment, person: Operator, request: Request,
+               desensitize: bool = False, use_live_ai: bool | None = None):
+        store = request.app.state.store
+        prepared = None
+        if use_live_ai is not False and llm_client.get_ai_config()["live"]:
+            with store.transaction() as tx:
+                record = tx.ecn(ecn_id)
+                basis = ai.assessment_basis(tx, record, kind)
+            prepared = (record, ai.enrich_assessment(record, kind, basis))
+        with store.transaction(write=True) as tx:
+            return view(tx, ai.generate_assessment(tx, tx.ecn(ecn_id), kind, *person, prepared=prepared), desensitize)
 
     @app.post("/api/ecns/{ecn_id}/assessments/{kind}/review", dependencies=HUMAN_ACTION)
     def contextual_review(ecn_id: str, kind: Assessment, body: AIReviewRequest, person: Operator, tx: Writer):
@@ -386,7 +510,7 @@ def create_app(db_path=None, knowledge_path=KNOWLEDGE_PATH):
 
     @app.post("/api/nlq")
     def nlq(body: NLQRequest, tx: Reader, desensitize: bool = False):
-        return view(tx, trace.natural_language_query(tx, body.query, body.as_of), desensitize)
+        return trace.natural_language_query(tx, body.query, body.as_of, desensitize=desensitize)
 
     @app.get("/api/supply-chain/bom/{item_id}")
     def bom(item_id: str, tx: Reader, factory_id: str = "CIXI-HQ"):
