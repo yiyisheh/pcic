@@ -1,17 +1,18 @@
 @echo off
-chcp 65001 >nul
 setlocal EnableDelayedExpansion
-title PCIC é¢ç†¶éª‡é™æ¨»æ´¿é…é¸¿å…˜é—å¿“æ‚“ç»¯è¤ç²º - æ¶“â‚¬é–¿î†¼æƒé”?
+title PCIC Éú²ú±ä¸üÖÇÄÜĞ­Í¬ÏµÍ³ - Ò»¼üÆô¶¯
+
 cd /d "%~dp0"
 if not defined PCIC_AI_PROVIDER set "PCIC_AI_PROVIDER=deepseek"
 if not defined PCIC_DEEPSEEK_MODEL set "PCIC_DEEPSEEK_MODEL=deepseek-flash"
 
 echo ============================================================
-echo   PCIC é¢ç†¶éª‡é™æ¨»æ´¿é…é¸¿å…˜é—å¿“æ‚“ç»¯è¤ç²º (é¢î„ƒä»ˆé¢é›ç“™ YL-SL3-001)
+echo   PCIC Éú²ú±ä¸üÖÇÄÜĞ­Í¬ÏµÍ³ (ğ®Áªµç×Ó YL-SL3-001)
 echo ============================================================
 echo.
 
-REM 1. éŒãƒ¦å£˜é™îˆœæ•¤é¨?Python ç‘™ï½‰å™´é£?set "PYTHON_CMD="
+REM 1. ²éÕÒ¿ÉÓÃµÄ Python ½âÊÍÆ÷
+set "PYTHON_CMD="
 if exist ".venv\Scripts\python.exe" (
     set "PYTHON_CMD=.venv\Scripts\python.exe"
 ) else if exist "venv\Scripts\python.exe" (
@@ -29,54 +30,62 @@ if exist ".venv\Scripts\python.exe" (
 )
 
 if "%PYTHON_CMD%"=="" (
-    echo [é–¿æ¬’î‡¤] éˆî…î—…å¨´å¬ªåŸŒ Python 3 éœîˆšî•¨é”›å²ƒî‡¬éå ç•¨ç‘?Python 3.10+ éªè·ºå¬€é–«?Add Python to PATHéŠ†?    echo æ¶“å¬­æµ‡é¦æ¿æ½ƒ: https://www.python.org/downloads/
+    echo [´íÎó] Î´¼ì²âµ½ Python 3 »·¾³£¬ÇëÏÈ°²×° Python 3.10+ ²¢¹´Ñ¡ Add Python to PATH.
+    echo ÏÂÔØµØÖ·: https://www.python.org/downloads/
     pause
     exit /b 1
 )
 
-echo [1/3] å¦«â‚¬å¨´å¬ªåŸŒ Python: %PYTHON_CMD%
+echo [1/3] ¼ì²âµ½ Python: %PYTHON_CMD%
 %PYTHON_CMD% --version
 
-REM 2. å¦«â‚¬éŒãƒ¥è‹Ÿé‘·î„å§©ç€¹å¤î—Šéšåº£î¬æ¸šæ¿Šç¦†
+REM 2. ¼ì²é²¢×Ô¶¯°²×°ºó¶ËÒÀÀµ
 echo.
-echo [2/3] å¦«â‚¬éŒãƒ¨ç¹ç›å±¼ç··ç’§?..
-%PYTHON_CMD% -c "import fastapi, uvicorn, pydantic, anyio" >nul 2>&1
+echo [2/3] ¼ì²éÔËĞĞÒÀÀµ...
+%PYTHON_CMD% -c "import fastapi, uvicorn, pydantic, anyio, httpx, openpyxl, pdfplumber, docx" >nul 2>&1
 if errorlevel 1 (
-    echo       éˆî…î—…å¨´å¬ªåŸŒç€¹å±¾æš£æ¸šæ¿Šç¦†é”›å±¾î„œé¦ã„¨åšœé”ã„¥ç•¨ç‘?backend\requirements.txt ...
+    echo       Î´¼ì²âµ½ÍêÕûÒÀÀµ£¬ÕıÔÚ×Ô¶¯°²×° backend\requirements.txt ...
     %PYTHON_CMD% -m pip install -r backend\requirements.txt
     if errorlevel 1 (
-        echo [é–¿æ¬’î‡¤] æ¸šæ¿Šç¦†ç€¹å¤î—Šæ¾¶è¾«è§¦é”›å²ƒî‡¬å¦«â‚¬éŒãƒ§ç¶‰ç¼æ»„å¨ Python/pip éœîˆšî•¨éšåº¨å™¸ç’‡æ›˜â‚¬?        pause
+        echo [´íÎó] ÒÀÀµ°²×°Ê§°Ü£¬Çë¼ì²éÍøÂç»ò Python/pip »·¾³ºóÖØÊÔ.
+        pause
         exit /b 1
     )
 ) else (
-    echo       æ¸šæ¿Šç¦†å®¸æ’æ°¨ç¼î‚â‚¬?)
+    echo       ÒÀÀµÒÑ¾ÍĞ÷.
+)
 
-REM 3. å¦«â‚¬å¨´å¬ªå½²é¢ã„§î¬é™ï½ç´™æ¦›æ¨¿î…» 8000é”›å²ƒå«¢çšî‚¢å´°é¢ã„¥å¯é‘·î„å§©æ¤¤å“„æ¬¢é”›?set "PORT=8000"
+REM 3. ¼ì²â¿ÉÓÃ¶Ë¿Ú£¨Ä¬ÈÏ 8000£¬Èô±»Õ¼ÓÃÔò×Ô¶¯Ë³ÑÓ£©
+set "PORT=8000"
 :check_port
 netstat -ano | findstr /R /C:":%PORT% .*LISTENING" >nul 2>&1
 if not errorlevel 1 (
-    echo       ç»”îˆšå½› %PORT% å®¸èŒ¶î¦é—çŠµæ•¤é”›å±½çš¾ç’‡æ›åé¹ãˆ åŸŒæ¶“å¬©ç«´ç»”îˆšå½›...
+    echo       ¶Ë¿Ú %PORT% ÒÑ±»Õ¼ÓÃ£¬³¢ÊÔÇĞ»»µ½ÏÂÒ»¶Ë¿Ú...
     set /a PORT+=1
     if !PORT! gtr 8020 (
-        echo [é–¿æ¬’î‡¤] 8000-8020 ç»”îˆšå½›é§å›ªî¦é—çŠµæ•¤é”›å²ƒî‡¬é–²å©ƒæ–ç»”îˆšå½›éšåº¨å™¸ç’‡æ›˜â‚¬?        pause
+        echo [´íÎó] 8000-8020 ¶Ë¿Ú¾ù±»Õ¼ÓÃ£¬ÇëÊÍ·Å¶Ë¿ÚºóÖØÊÔ.
+        pause
         exit /b 1
     )
     goto check_port
 )
 
 echo.
-echo [3/3] å§ï½…æ¹ªéšîˆšå§© PCIC éã„¦çˆ¤éˆå¶…å§Ÿ...
-echo       ç’å—æ£¶é¦æ¿æ½ƒ: http://127.0.0.1:%PORT%
-echo       é»æ„®ãš: æ·‡æ¿‡å¯”å§ã‚‡ç¥é™ï½ˆç¹ç›å²‹ç´é¸?Ctrl+C é™îˆšä» å§ãˆ¡æ¹‡é”Â°â‚¬?echo ============================================================
+echo [3/3] ÕıÔÚÆô¶¯ PCIC È«Õ»·şÎñ...
+echo       ·ÃÎÊµØÖ·: http://127.0.0.1:%PORT%
+echo       ÌáÊ¾: ±£³Ö´Ë´°¿ÚÔËĞĞ£¬°´ Ctrl+C ¿ÉÍ£Ö¹·şÎñ.
+echo ============================================================
 echo.
 
-REM å¯¤æƒ°ç¹œ 2 ç»‰æ•åšœé”ã„¦å¢¦å¯®â‚¬æ¦›æ¨¿î…»å¨´å¿šîé£?start "" /b cmd /c "timeout /t 2 /nobreak >nul && start http://127.0.0.1:%PORT%"
+REM ÑÓ³Ù 2 Ãë×Ô¶¯´ò¿ªÄ¬ÈÏä¯ÀÀÆ÷
+start "" /b cmd /c "timeout /t 2 /nobreak >nul && start http://127.0.0.1:%PORT%"
 
-REM éšîˆšå§© FastAPI + Uvicorn éˆå¶…å§Ÿ
+REM Æô¶¯ FastAPI + Uvicorn ·şÎñ
 %PYTHON_CMD% -m uvicorn backend.main:app --host 127.0.0.1 --port %PORT%
 
 if errorlevel 1 (
     echo.
-    echo [é»æ„®ãš] éˆå¶…å§Ÿå¯®å‚šçˆ¶é–«â‚¬é‘çŒ´ç´ç’‡é”‹ç…¡éªå¬©ç¬‚é‚è§„æ£©è¹‡æ¤¾ä¿Šé­îˆ˜â‚¬?    pause
+    echo [ÌáÊ¾] ·şÎñÒì³£ÍË³ö£¬Çë²é¿´ÉÏ·½ÈÕÖ¾ĞÅÏ¢.
+    pause
 )
 endlocal

@@ -10,6 +10,26 @@
 .lead { top: 192px; font-size: 22px; color: var(--muted); }
 .body { top: 248px; bottom: 88px; }
 
+/* 00 首选核心论文与算法壁垒（新增第 01 页） */
+#s00 .wrap { display: grid; grid-template-columns: 790px 1fr; gap: 40px; height: 100%; }
+#s00 .paper-hero { background: var(--card); padding: 18px 24px; border-left: 8px solid var(--title); }
+#s00 .paper-hero .eyebrow { font-size: 19px; color: var(--muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+#s00 .paper-hero .ptitle { font-size: 31px; font-weight: 700; color: var(--title); line-height: 1.22; margin-top: 6px; }
+#s00 .paper-hero .pcite { font-size: 19px; color: var(--ink); margin-top: 4px; font-weight: 700; }
+#s00 .finding { margin-top: 14px; background: #FFF8F1; border: 1px solid #E6C9A8; border-left: 8px solid var(--key); padding: 14px 22px; }
+#s00 .finding .f-row { display: flex; align-items: center; gap: 22px; margin-top: 8px; }
+#s00 .finding .f-big { font-size: 72px; font-weight: 700; color: var(--key); line-height: 1; white-space: nowrap; }
+#s00 .bench-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+#s00 .bench-card { background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--title); padding: 12px 15px; font-size: 19px; line-height: 1.36; }
+#s00 .bench-card .num-hd { font-size: 27px; font-weight: 700; color: var(--title); margin-bottom: 2px; }
+#s00 .arch-col { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+#s00 .stage-card { background: var(--paper); border: 1px solid var(--line); border-left: 8px solid var(--title); padding: 14px 22px; }
+#s00 .stage-card.st2 { border-left-color: var(--chg); background: var(--card); }
+#s00 .stage-card.st3 { border-left-color: var(--risk); }
+#s00 .stage-card .st-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+#s00 .stage-card .st-title { font-size: 24px; font-weight: 700; color: var(--ink); }
+#s00 .stage-card .st-map { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 18.5px; line-height: 1.36; }
+
 /* 01 封面与项目解析 */
 #s01 .wrap { display: grid; grid-template-columns: 1030px 1fr; gap: 40px; height: 100%; }
 #s01 .hero { background: var(--card); padding: 22px 30px; border-left: 8px solid var(--title); }
@@ -151,7 +171,85 @@
 </head>
 <body>
 
-<!-- ==================== 第一卷：正式路演 10 页（2 分钟汇报） ==================== -->
+<!-- ==================== 第一卷：正式路演 11 页（2 分钟汇报） ==================== -->
+
+<!-- 00 核心算法论文背书：为什么我们的架构领先（新增第 01 页） -->
+<section class="slide" id="s00" data-sec="1" data-src="论据来源：首选核心论文 Shoaib et al. (2026) LOGIC (arXiv:2610.07580)；Wänström & Jonsson (2006) 存量切换；Clarkson et al. (2004) 变更传播">
+  <div class="t">落地 2026 航空工程变更基准论文，用双阶段架构根治大模型算账幻觉</div>
+  <div class="lead">我们为什么领先：摒弃脆弱的“纯大模型黑盒问答”，完整工程化复现国际前沿论文「意图对齐 + 确定性图谱传播 + 只读权限红线」范式</div>
+  <div class="body">
+    <div class="wrap">
+      <div>
+        <div class="paper-hero">
+          <div class="eyebrow"><span>★ 首选最接近核心论文（2026 年 10 月航空工程变更权威基准）</span><span class="tag blue" style="font-size:18px">理论与算法同源</span></div>
+          <div class="ptitle">LOGIC：面向航空电气系统工程变更影响分析的大模型意图锚定基准</div>
+          <div class="pcite">Shoaib, M. F., Qasim, M., 等 (2026) · 国际预印本 arXiv:2610.07580</div>
+          <div class="small muted" style="margin-top:4px;font-size:18.5px">论文对 168 个真实工程变更场景（144 个可答场景 + 24 个歧义/冲突场景）开展严格评测，揭示了工业变更不能直接交给纯端到端大模型的根本原因：</div>
+        </div>
+        <div class="finding">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <span class="h3" style="color:var(--key);font-size:22px">论文实证发现：纯端到端大模型存在极高工业幻觉风险</span>
+            <span class="tag key" style="font-size:17px">赛题痛点学术铁证</span>
+          </div>
+          <div class="f-row">
+            <div class="f-big">4 / 6<span style="font-size:26px;display:block;color:var(--muted);font-weight:700;margin-top:2px">（66.7% 翻车）</span></div>
+            <div style="font-size:20px;line-height:1.42">在 6 类冲突或信息缺失的变更请求下，<b>每个受测前沿大模型平均仍有 4 个场景直接编造出不安全的变更评估报告</b>。论文据此证明：工业变更系统必须将<b>「大模型非结构化意图解析」</b>与<b>「确定性规则/图谱传播计算」</b>彻底解耦！</div>
+          </div>
+        </div>
+        <div class="bench-grid">
+          <div class="bench-card">
+            <div class="num-hd">100% 确定性</div>
+            <b>算账与流转零幻觉</b>
+            <div style="margin-top:4px">大模型仅做入口提取；涨价 <b>13.59%</b>、呆滞 <b>5916 元</b>、财务末位锁全部由确定性引擎 100% 锁定。</div>
+          </div>
+          <div class="bench-card">
+            <div class="num-hd">证据驱动拒答</div>
+            <b>空白绝不默认当零</b>
+            <div style="margin-top:4px">严格复现论文拒答机制：原单 5 处库存留空自动标为<b>待盘点核实</b>，超范围提问主动拒答。</div>
+          </div>
+          <div class="bench-card">
+            <div class="num-hd">三大名校理论</div>
+            <b>传播与排产全闭环</b>
+            <div style="margin-top:4px">融合剑桥大学<b>变更传播矩阵</b>与查尔姆斯理工<b>新旧料供求切换模型</b>，直通四条真实产线。</div>
+          </div>
+        </div>
+      </div>
+      <div class="arch-col">
+        <div class="small muted" style="font-weight:700">论文「双阶段白盒混合推理架构」与本系统底层实现的 1 : 1 工程映射</div>
+        <div class="stage-card">
+          <div class="st-hd">
+            <span class="st-title">第一阶段：非结构化意图对齐与存疑留空拒答</span>
+            <span class="tag blue" style="font-size:18px">把不确定性锁在入口</span>
+          </div>
+          <div class="st-map">
+            <div><b>论文算法设计</b>：大模型比对自然语言请求与前后变更清单，强制输出结构化动作（<b>正常报告 / 存疑拒答</b>）、锚定变更项编号与推理依据。</div>
+            <div><b>本系统工程落地</b>：自动从正文与图纸反推漏填客户与品号；<b>精准区分纸箱第 1 页外尺寸 380 与第 4 页展开图制造尺寸 370</b>；识别四态库存空白。</div>
+          </div>
+        </div>
+        <div class="stage-card st2">
+          <div class="st-hd">
+            <span class="st-title">第二阶段：确定性制度规则与物料图谱多跳传播</span>
+            <span class="tag key" style="font-size:18px">白盒算账 · 零随机性</span>
+          </div>
+          <div class="st-map">
+            <div><b>论文算法设计</b>：一旦在入口锚定变更物料节点，下游所有受波及对象完全交由<b>确定性有类型图谱</b>沿合法关系边遍历，严禁大模型自由发挥。</div>
+            <div><b>本系统工程落地</b>：确定性执行《管理办法》动态路由与财务末位锁；沿多层物料清单<b>向上锁供应商在途、向下锁 4 张工单齐套与罗森泰产线重排</b>。</div>
+          </div>
+        </div>
+        <div class="stage-card st3">
+          <div class="st-hd">
+            <span class="st-title">第三阶段：全透明三要素解释与服务端只读权限红线</span>
+            <span class="tag risk" style="font-size:18px">22 个写接口硬拦截</span>
+          </div>
+          <div class="st-map">
+            <div><b>论文与工业红线</b>：人工智能定位为“副驾驶”，对核心主数据严格只读，必须输出可审计的追踪链并强制人工复核签字。</div>
+            <div><b>本系统工程落地</b>：每张卡片必出<b>把握度、判断依据、制度条款</b>，支持采纳/修改/驳回；<b>22 个写接口外层守卫硬拦截智能身份（返回 403 并记审计）</b>。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- 01 项目本质解析 -->
 <section class="slide" id="s01" data-sec="1" data-src="论据来源：《甬联电子工程变更管理办法》；《纸箱变更单》《增加合格证变更单》原件；纸箱变更现场执行演示单">
@@ -901,7 +999,7 @@
 <script>
 const SECS = ["项目解析与架构", "五项核心场景验证", "风控、供应链与测试", "技术细节附录"];
 const slides = [...document.querySelectorAll(".slide")];
-const FORMAL_COUNT = 10;
+const FORMAL_COUNT = 11;
 const APPENDIX_COUNT = slides.length - FORMAL_COUNT;
 
 slides.forEach((s, i) => {
@@ -926,11 +1024,11 @@ slides.forEach((s, i) => {
 
 // 02 全景架构看板行：暗线模块、覆盖节点（0-5 列）、系统动作、实机验证证据
 const rows02 = [
-  ["流转计时与催办", "开放规则 2 · 三种时钟", [[1, 2, "审批等待时限 (4小时/24小时)", ""], [3, 3, "旧料消纳不计逾期", ""], [4, 4, "触发后执行计时", "risk-bg"]], "75% 提醒、1倍/2倍阶梯升级、实名代办", "第 03 页 · 48小时逾期实测与 4 项测试"],
-  ["首单换版与切换", "第一层执行 + 供求比对", [[2, 3, "旧料可用天数 对比 新料采购周期", ""], [4, 5, "首张适用工单图稿与首检登记", "key-bg"]], "车间首张工单实用图稿 + 首检合格单", "第 04 页 · 错用旧版图纸自动阻断结案"],
-  ["版本血缘与防呆", "第三层追溯 + 双尺寸", [[0, 1, "三栏隔离 与 返单血缘校验", ""], [4, 5, "版本演进树 与 自然语言查询", ""]], "外尺寸 380 与制造尺寸 370 分栏防呆", "第 05 页 · 山泽六类网线 / 三拓成品线缆"],
-  ["白盒智能与权限", "第二层 15% 硬性分", [[0, 1, "四态库存 与 四维风险", ""], [2, 5, "22 个写接口服务端 403 拦截人工智能身份", "risk-bg"]], "把握度/依据/条款 + 越权拦截安全审计", "第 06 页 · 5 类接口 × 多种智能身份攻击测试"],
-  ["过账核平与风控", "开放规则 1/3 + 延伸沙盘", [[1, 2, "一票否决 与 财务末位会签锁", ""], [3, 4, "物料清单穿透→齐套→产线重排", "key-bg"], [5, 5, "三个 100% 门禁", "risk-bg"]], "批 10 完 6 差 4 阻断 + 罗森泰/高登排产回退", "第 07–10 页 · 31 项自动化测试全绿通过"],
+  ["流转计时与催办", "开放规则 2 · 三种时钟", [[1, 2, "审批等待时限 (4小时/24小时)", ""], [3, 3, "旧料消纳不计逾期", ""], [4, 4, "触发后执行计时", "risk-bg"]], "75% 提醒、1倍/2倍阶梯升级、实名代办", "第 04 页 · 48小时逾期实测与 4 项测试"],
+  ["首单换版与切换", "第一层执行 + 供求比对", [[2, 3, "旧料可用天数 对比 新料采购周期", ""], [4, 5, "首张适用工单图稿与首检登记", "key-bg"]], "车间首张工单实用图稿 + 首检合格单", "第 05 页 · 错用旧版图纸自动阻断结案"],
+  ["版本血缘与防呆", "第三层追溯 + 双尺寸", [[0, 1, "三栏隔离 与 返单血缘校验", ""], [4, 5, "版本演进树 与 自然语言查询", ""]], "外尺寸 380 与制造尺寸 370 分栏防呆", "第 06 页 · 山泽六类网线 / 三拓成品线缆"],
+  ["白盒智能与权限", "第二层 15% 硬性分", [[0, 1, "四态库存 与 四维风险", ""], [2, 5, "22 个写接口服务端 403 拦截人工智能身份", "risk-bg"]], "把握度/依据/条款 + 越权拦截安全审计", "第 07 页 · 5 类接口 × 多种智能身份攻击测试"],
+  ["过账核平与风控", "开放规则 1/3 + 延伸沙盘", [[1, 2, "一票否决 与 财务末位会签锁", ""], [3, 4, "物料清单穿透→齐套→产线重排", "key-bg"], [5, 5, "三个 100% 门禁", "risk-bg"]], "批 10 完 6 差 4 阻断 + 罗森泰/高登排产回退", "第 08–11 页 · 31 项自动化测试全绿通过"],
 ];
 const g02 = document.getElementById("s02rows");
 if (g02) rows02.forEach(([need, sub, spans, ev, pg]) => {

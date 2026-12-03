@@ -1,11 +1,11 @@
 """
-PCIC 生产变更智能协同系统 — 真浏览器 + 假鼠标模拟点击 + 实时录屏版（白天背景 + 字幕 + 动效，暂不配音）
-特点：
-  1. 全程真实 FastAPI + Playwright 1920x1080 实时录屏（record_video_dir），真实点击每一个按钮、下拉框、弹窗、Toast！
-  2. 注入高颜值自定义假鼠标光标 + 缓动轨迹 + 青色点击水波纹 + 原生 DOM 呼吸高亮聚焦框 + 顶部章节 HUD + 底部电影感字幕条！
-  3. 出片极快（录完即合成，约 20 秒完成 H.264 1080p MP4 封装）！
+PCIC 生产变更智能协同系统演示视频：真浏览器 + 假鼠标实时录屏，按赛题 9 项要求逐项演示。
 
-输出文件: 默认 tmp/demo-video/PCIC_演示视频_实操版.mp4（--out 可改，用法见同目录 README.md）
+结构：片头（9 项清单）→ ①第一层 ②第二层 ③第三层 → ④⑤⑥三条开放规则 → ⑦⑧⑨三个延伸方向 → 片尾（9 项全勾）。
+叠加层：假鼠标与点击水波纹、呼吸高亮框、底部字幕；字幕上方的「需求气泡」标出当前画面对应的赛题要求，
+以及我们额外做的细节处理，并用 9 个圆点显示进度。
+
+用法见同目录 README.md。--draft 不配音、不合成片头片尾，每句字幕切换前存一张截图，用来快速检查剧本。
 """
 
 from __future__ import annotations
@@ -23,11 +23,11 @@ import sys
 import threading
 import time
 import wave
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import edge_tts
 import uvicorn
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import Page, sync_playwright
@@ -40,51 +40,88 @@ from backend.main import create_app  # noqa: E402
 TMP_DIR = ROOT / "tmp" / "demo-video"
 RAW_DIR = TMP_DIR / "raw"
 TTS_DIR = TMP_DIR / "tts_cache"
+SNAP_DIR = TMP_DIR / "snaps"
 DB_PATH = TMP_DIR / "demo_live.sqlite3"
-OUTPUT_MP4 = TMP_DIR / "PCIC_演示视频_实操版.mp4"
+OUTPUT_MP4 = ROOT / "tools" / "demo-video" / "PCIC_演示视频_实操版.mp4"
+DRAFT = False
 
 WIDTH, HEIGHT = 1920, 1080
-PORT = 8789
-BASE_URL = f"http://127.0.0.1:{PORT}"
+PORT = 0  # 0 = 由系统分配空闲端口，避免和其他同时运行的录制任务抢端口
+BASE_URL = ""
 TTS_VOICE = "zh-CN-YunjianNeural"
-TTS_RATE = "+26%"
+TTS_RATE = "+15%"
+DRAFT_CHARS_PER_SEC = 5.15  # --draft 下按字数估算配音时长（实测该音色 +12% 约 5 字/秒）
 SAMPLE_RATE = 44100
 CHANNELS = 2
 SAMPLE_WIDTH = 2  # 16-bit PCM
 
+# 同步标记：左下角一排黑白小方格，二进制编码字幕序号。Playwright 录屏的时间轴并不严格跟着挂钟走（实测漂移 ±1s），
+# 所以合成时逐帧解码方格，按每句字幕真正出现在画面上的时刻放配音，最后用 delogo 抹掉方格。
+# 用黑白而不用彩色：录屏是低码率 VP8，色度失真大（实测会误解码），亮度反差稳定。
+MARK_X, MARK_Y = 2, 1070  # 侧边栏页脚文字下方的空白条，抹掉时不碰到文字
+MARK_CELL, MARK_BITS = 8, 7  # 7 格：低 6 位是序号，最高位恒为 1 表示“已开始”
+MARK_W, MARK_H = MARK_CELL * MARK_BITS, MARK_CELL
+MARK_FPS = 50
+
+
+def mark_code(k: int) -> str:
+    return "".join(str((k >> i) & 1) for i in range(MARK_BITS - 1)) + "1"
+
+
+def decode_mark(levels: bytes) -> int | None:
+    bits = [v < 128 for v in levels]
+    if not bits[-1]:
+        return None
+    return sum(1 << i for i, on in enumerate(bits[:-1]) if on)
+
+
+def overlay_script() -> str:
+    return (INIT_SCRIPT.replace("MARK_CELLS_HTML", "<i></i>" * MARK_BITS).replace("MARK_CELL", str(MARK_CELL))
+            .replace("MARK_X", str(MARK_X)).replace("MARK_Y", str(MARK_Y)))
+
+# 演示单据
+VETO_ECN = "DEMO-ENG-VETO-R1"        # 工程部发起、涉客，录屏中业务部现场一票否决（①），再走规则 1（④）
+FIN_ECN = "DEMO-FINANCE-SERIAL"      # 财务末位会签 + SLA / 代办（⑤）
+CARTON = "REAL-ECN-20261007-02"      # 山泽纸箱真实样单：AI 评估（②）、改价失效（④）、BOM/齐套/排产（⑦⑧⑨）
+EXEC_ECN = "DEMO-ECN-CARTON-EXECUTION"  # 签收后错版 + 报废差额，结案门禁（⑥）
+
+# 顶栏角色下拉的索引（frontend/assets/js/constants.js ROLES）
+ROLE_SALES, ROLE_PLAN, ROLE_QC, ROLE_FIN = 0, 2, 5, 6
+
+# 统一配色规范：深灰字幕底色 + 主蓝进度徽章 + 数据重点蓝 + 关键核心橙，不再混杂多色
+SUB_BG = "#1f2937"       # 字幕深灰背景底色
+PRIMARY = "#007AD2"      # 进度徽章主蓝
+DATA_BLUE = "#2c76f9"    # 划出数据重点
+CORE_ORANGE = "#f97316"  # 突出关键核心
+
+# 9 项赛题要求：(左侧层级短称, 右侧上行副标题)
+CHAPTERS = {
+    1: ("第一层", "流程与数据基线 · 必做"),
+    2: ("第二层", "AI 辅助评估与风险提示 · 必做"),
+    3: ("第三层", "追溯、分析与配置化 · 必做"),
+    4: ("规则 1", "修改后重新审批 · 开放规则"),
+    5: ("规则 2", "超时升级 · 开放规则"),
+    6: ("规则 3", "关闭条件 · 开放规则"),
+    7: ("延伸 1", "上下游影响分析 · 延伸加分"),
+    8: ("延伸 2", "物料齐套校验 · 延伸加分"),
+    9: ("延伸 3", "排产联动 · 延伸加分"),
+}
+INTRO_LINE = "按赛题九项要求，逐项演示。"
+OUTRO_LINE = "九项要求全部可运行，谢谢各位评委。"
+
 
 def strip_html_for_tts(html_text: str) -> str:
+    """字幕 HTML → 配音文本：去标签，把数字、编号换成更顺口的读法。"""
     text = re.sub(r"<[^>]+>", "", html_text or "").strip()
     if not text:
         return ""
     replacements = [
-        ("380×380×280", "380乘380乘280"),
-        ("370×370×270", "370乘370乘270"),
-        ("380mm ≠ 第4页制造尺寸 370mm", "380毫米 不等于 第四页制造尺寸 370毫米"),
-        ("380mm", "380毫米"),
-        ("370mm", "370毫米"),
-        ("¥5,916", "5916元"),
-        ("¥5.75", "5.75元"),
-        ("+13.59%", "百分之13.59"),
-        ("100%", "百分之一百"),
-        ("5/6", "6个中的5个"),
-        ("V2.0 → V2.1", "V2.0 升级到 V2.1"),
-        ("V1.0 到 V2.0", "V1.0 到 V2.0"),
-        ("KT0469", "K T 0 4 6 9"),
-        ("DWG-A", "图稿A"),
-        ("DWG-B", "图稿B"),
-        ("EXPIRED", "已失效状态"),
-        ("TARGETED", "定向重审"),
-        ("NLQ", "自然语言"),
-        ("OPA", "O P A"),
-        ("BOM", "B O M"),
-        ("MES", "M E S"),
-        ("SLA", "S L A"),
-        ("HTTP 403", "403权限拒绝"),
-        ("YL-RD4-001", "标准受控"),
-        ("REAL-ECN-20261027-01", "合格证历史父单"),
-        ("【", ""),
-        ("】", ""),
+        ("YL-RD4-001 ", "标准"),
+        ("KT0469", "KT零四六九"),
+        ("13.59%", "百分之十三点五九"),
+        ("75%", "百分之七十五"),
+        ("403", "四零三"),
+        ("“小X”", "小某"),
         ("——", "，"),
     ]
     for old, new in replacements:
@@ -92,76 +129,45 @@ def strip_html_for_tts(html_text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-LEGACY_SPOKEN_LIST = [
-    "纸质变更单跑遍八个部门只是开始，真正让甬联头疼的，是签字后的忘换图与假报废！",
-    "PCIC 生产变更智能协同系统，懂制度、懂样单、更懂甬联车间现场，感谢各位评委！",
-    "看这张全员已签收的纸箱变更单：品质部王工点击 尝试品质结案，系统瞬间红灯拦截！",
-    "车间首单仍错用旧图 DWG-A，批废 10 只旧箱只报废 6 只、未清差额 4 只，只隔离绝不能冒充完成！",
-    "仓库补齐剩余 4 只过账凭证、生产部换上 DWG-B 并经品质验证闭环后，刷新查看门禁，",
-    "三个 百分之一百 门禁瞬间全绿！点击 尝试品质结案，单据在同一事务内正式归档。",
-    "点击 YL-RD4-001 电子签章单：自动生成带七方电子红章、首单凭证与防伪溯源的标准受控单，彻底取代纸质单！",
-    "进入工作台：点击 新建 ECR / 返单变更，演示从 Excel / ERP 导出表一键结构化建单！",
-    "无需人工逐项抄写纸质单！点击 导入 ERP 返单样表 KT0469 V2.1 或上传本地 Excel/CSV，",
-    "18 项字段瞬间自动映射填充，并精准关联历史父单 合格证历史父单 (V2.0 升级到 V2.1)，人工确认即可建单！",
-    "点击顶栏 对外脱敏 开关，客户名称、料号、单价与签名瞬间自动掩码！",
-    "点开真实样单 《山泽纸箱变更》，进入 AI 评估 Copilot，一键触发缺漏与图纸校验！",
-    "纸质单表头全空，AI 从刀模图补全 深圳山泽基业；更精准区分 第1页外尺寸 380毫米 不等于 第四页制造尺寸 370毫米！",
-    "每项判断均披露置信度与条款引用，支持 一键采纳 / 修改 / 驳回手写，AI 只作参考，人掌最终决定权！",
-    "四维风险 Copilot 量化纸箱涨价 百分之13.59、1200 只在制潜在呆滞 5916元，并匹配甬联现有 破裂强度试验机！",
-    "再看《三拓增加合格证》：四方库存严格区分 确认零库存 与 留空待盘点，绝不把空白当 0 放行！",
-    "顶栏切换为 财务部 · 孙光阳，实测驻场最新答疑的财务末位会签硬约束！",
-    "前序 6 个必审部门还有 1 个未签完：财务部被后端锁定 前序 6个中的5个 已完成，无法提前同步会签！",
-    "即便财务已签核，一旦上游采购部任巧利调整报价为 5.75元，财务意见自动变 已失效状态 强制重算！",
-    "若工程部陈学文发起且涉客，一票否决后 退回原发起人并自动抄送业务部。",
-    "开放规则 1 差分引擎：将费用承担改为客户承担并点击 预览 Diff，",
-    "系统自动判定为 局部定向重审 ：仅重置业务部与财务部，保留工程与生产已过意见！",
-    "切到 计划部 · 何巧玲，进入供应链与 MES 排产沙盘：沿山泽纸箱 BOM 双向追溯供应商与受影响工单。",
-    "实时核算受影响工单齐套率，点击 模拟变更重排 触发甬联真实产线排程重算！",
-    "直观对比 进口罗森泰串联机、高登成缆机 负荷变化与换线成本，支持计划部一键确认或回退！",
-    "点击 版本追溯树：KT0469 从 V1.0 到 V2.0 一目了然，换业务员也能精准还原上次实际交付版。",
-    "进入 NLQ 智能问答，点击高频问题，秒级输出变更次数、涨价风险与原始引用单据！",
-    "最后打开 验收准则 / 案例对标，点击 验证 AI 结案拦截 现场实测 OPA 权限红线！",
-    "后端直接返回 HTTP 403 并写入安全审计！八条固定准则全绿灯，四大标杆案例证据可查。",
-]
-LEGACY_CACHE_MAP = {
-    re.sub(r"[^\w\u4e00-\u9fff]", "", s): s for s in LEGACY_SPOKEN_LIST
-}
-
-
 def synthesize_tts(html_text: str) -> tuple[Path | None, float, str]:
     spoken = strip_html_for_tts(html_text)
     if not spoken:
         return None, 0.0, ""
+    if DRAFT:
+        return None, len(spoken) / DRAFT_CHARS_PER_SEC, spoken
+    import edge_tts
+
     TTS_DIR.mkdir(parents=True, exist_ok=True)
-    # Match existing cached audio even after removing exclamation marks so audio stays 100% untouched
-    norm_key = re.sub(r"[^\w\u4e00-\u9fff]", "", spoken)
-    cache_spoken = LEGACY_CACHE_MAP.get(norm_key, spoken)
-    digest = hashlib.md5(f"{TTS_VOICE}:{TTS_RATE}:{cache_spoken}".encode("utf-8")).hexdigest()[:14]
+    digest = hashlib.md5(f"{TTS_VOICE}:{TTS_RATE}:{spoken}".encode("utf-8")).hexdigest()[:14]
     mp3_path = TTS_DIR / f"tts_{digest}.mp3"
     if not mp3_path.exists() or mp3_path.stat().st_size < 256:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 asyncio.run(edge_tts.Communicate(spoken, TTS_VOICE, rate=TTS_RATE).save(str(mp3_path)))
                 break
             except Exception as err:
-                if attempt == 1:
-                    est_dur = round(max(2.2, min(6.5, len(spoken) * 0.145)), 2)
-                    print(f"    [TTS Offline Fallback | {est_dur:.2f}s] {spoken}", flush=True)
-                    return None, est_dur, spoken
-                time.sleep(0.4)
-    ffprobe_bin = shutil.which("ffprobe")
-    assert ffprobe_bin
+                if attempt == 2:
+                    raise RuntimeError(f"TTS failed for '{spoken}': {err}") from err
+                time.sleep(0.8)
     out = subprocess.check_output(
-        [
-            ffprobe_bin, "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            str(mp3_path),
-        ],
+        [ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(mp3_path)],
         text=True,
     ).strip()
-    dur = float(out) if out else 0.0
-    return mp3_path, dur, spoken
+    return mp3_path, float(out) if out else 0.0, spoken
+
+
+def ffmpeg() -> str:
+    path = shutil.which("ffmpeg")
+    if not path:
+        raise RuntimeError("ffmpeg not found in PATH")
+    return path
+
+
+def ffprobe() -> str:
+    path = shutil.which("ffprobe")
+    if not path:
+        raise RuntimeError("ffprobe not found in PATH")
+    return path
 
 
 def find_font(bold: bool = False) -> str:
@@ -176,45 +182,49 @@ def find_font(bold: bool = False) -> str:
     raise RuntimeError("No Chinese font found")
 
 
-FONT_REG = find_font(False)
-FONT_BOLD = find_font(True)
-
-
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(FONT_BOLD if bold else FONT_REG, size)
+    return ImageFont.truetype(find_font(bold), size)
 
 
 # =====================================================================
-# 1. Backend Server & API Helper
+# 1. 临时后端与 API 辅助
 # =====================================================================
-def start_backend() -> tuple[uvicorn.Server, threading.Thread]:
-    os.environ["PCIC_AI_PROVIDER"] = "deterministic"
+def pick_free_port(preferred: int) -> int:
+    """preferred 空闲就用它；为 0 或被占用（比如别的任务也在跑录制脚本）就让系统分配一个空闲端口。"""
+    import socket
+
+    if preferred:
+        with socket.socket() as probe:
+            if probe.connect_ex(("127.0.0.1", preferred)) != 0:
+                return preferred
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start_backend() -> uvicorn.Server:
+    global PORT, BASE_URL
+    port = pick_free_port(PORT)
+    if port != PORT:
+        print(f"  [Port] {f'{PORT} 已被占用，' if PORT else ''}使用端口 {port}", flush=True)
+        PORT, BASE_URL = port, f"http://127.0.0.1:{port}"
     if DB_PATH.exists():
         DB_PATH.unlink()
     app = create_app(db_path=str(DB_PATH))
-    config = uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning")
-    server = uvicorn.Server(config)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    import urllib.request
-
-    for _ in range(60):
-        try:
-            with urllib.request.urlopen(f"{BASE_URL}/health", timeout=1) as resp:
-                if resp.status == 200:
-                    return server, thread
-        except Exception:
-            time.sleep(0.15)
-    raise RuntimeError("Backend server failed to start")
+    # 等本进程的 server 自己报告启动成功；不用 HTTP 探活，免得端口被别人抢先时连到别人的后端
+    for _ in range(100):
+        if server.started:
+            return server
+        if not thread.is_alive():
+            break
+        time.sleep(0.1)
+    raise RuntimeError(f"Backend server failed to start on port {PORT}")
 
 
-def api_call(
-    method: str,
-    path: str,
-    body: dict[str, Any] | None = None,
-    actor: str = "洪佳萍",
-    dept: str = "业务部",
-) -> tuple[int, Any]:
+def api_call(method: str, path: str, body: dict[str, Any] | None = None, actor: str = "洪佳萍", dept: str = "业务部") -> tuple[int, Any]:
     import urllib.error
     import urllib.request
 
@@ -232,8 +242,72 @@ def api_call(
         return err.code, json.loads(raw) if raw else None
 
 
+def api(method: str, path: str, body: dict[str, Any] | None = None, actor: str = "洪佳萍", dept: str = "业务部") -> Any:
+    """api_call 的严格版：失败直接报错，免得剧本在错误状态上继续录。"""
+    status, data = api_call(method, path, body, actor=actor, dept=dept)
+    if status >= 400:
+        raise RuntimeError(f"{method} {path} as {dept}/{actor} -> HTTP {status}: {data}")
+    return data
+
+
+def seed_demo_state() -> None:
+    """录屏前把演示单据推到各章需要的初始状态。"""
+    # ① / ④：工程部发起、涉客的单子，工程和生产已同意，业务部在录屏里现场一票否决
+    api("POST", "/api/ecns", {
+        "ecn_id": VETO_ECN, "customer_name": "三拓科技", "product_code": "KT0469", "customer_part_no": "KT0469-ST",
+        "change_trigger": "试产异常", "change_types": ["包装", "标贴"],
+        "before_change": "旧版合格证贴标位置", "after_change": "优化合格证覆膜贴标工艺，防止运输磨损",
+        "price_handling": "维持原价", "cost_bearer": "客户不承担",
+    }, actor="陈学文", dept="工程部")
+    api("POST", f"/api/ecns/{VETO_ECN}/submit", actor="陈学文", dept="工程部")
+    api("POST", f"/api/ecns/{VETO_ECN}/reviews/工程部", {"approved": True, "opinion": "工艺可行"}, actor="陈学文", dept="工程部")
+    api("POST", f"/api/ecns/{VETO_ECN}/reviews/生产部", {"approved": True, "opinion": "工模满足"}, actor="胡高见", dept="生产部")
+
+    # ⑤：财务末位会签单，前序部门已同意、采购部未签；采购部经办人出差，已授权代办
+    api("POST", "/api/ecns", {
+        "ecn_id": FIN_ECN, "customer_name": "深圳山泽基业科技有限公司", "product_code": "YL-CAT6-SZ380",
+        "customer_part_no": "SAMZHE-BOX-380", "change_trigger": "客户要求", "change_types": ["包装", "物料"],
+        "before_change": "旧版五层瓦楞纸箱 4.93元/只", "after_change": "高硬度环保纸箱 5.60元/只，单价上调",
+        "changed_material_codes": ["BOX-SZ-380"], "price_handling": "维持原价", "cost_bearer": "客户不承担",
+    })
+    api("POST", f"/api/ecns/{FIN_ECN}/submit")
+    for dept, actor in [("工程部", "陈学文"), ("业务部", "洪佳萍"), ("计划部", "何巧玲"), ("生产部", "胡高见"), ("品质部", "王工")]:
+        api("POST", f"/api/ecns/{FIN_ECN}/reviews/{dept}", {"approved": True, "opinion": "同意"}, actor=actor, dept=dept)
+    api("POST", f"/api/ecns/{FIN_ECN}/delegations/采购部", {
+        "delegate_to": "小李", "reason": "小任出差，授权代办采购会签",
+        "effective_until": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+    }, actor="任巧利", dept="采购部")
+
+
+def carton_price_change() -> None:
+    """④：纸箱单提交后财务先签，采购再改报价 → 财务意见自动 EXPIRED。"""
+    api("POST", f"/api/ecns/{CARTON}/submit")
+    api("POST", f"/api/ecns/{CARTON}/reviews/财务部", {"approved": True, "opinion": "按5.60元核算通过", "details": {"cost_satisfied": True}},
+        actor="孙光阳", dept="财务部")
+    api("POST", f"/api/ecns/{CARTON}/reviews/采购部", {
+        "approved": True, "opinion": "三松包装二次议价更新为 5.75 元/只",
+        "details": {"material_status": "材料重新报价", "original_price": 4.93, "current_price": 5.75},
+    }, actor="任巧利", dept="采购部")
+
+
+def fix_execution_demo() -> None:
+    """⑥：仓库补齐报废过账、生产换新版图稿、品质复核异常、计划登记生效。"""
+    api("PUT", f"/api/ecns/{EXEC_ECN}/dispositions/material_warehouse.stock_qty",
+        {"status": "DISPOSED_COMPLETED", "completed_qty": 10, "voucher_no": "DEMO-SCRAP-010"}, actor="演示仓管员", dept="仓库")
+    api("POST", f"/api/ecns/{EXEC_ECN}/signoffs/生产", {
+        "execution_feedback": "已纠正换版，首张工单按新版图稿 DWG-B 生产",
+        "execution_evidence": {"work_order": "DEMO-WO-001", "actual_version": "DWG-B", "voucher_no": "DEMO-WO-001-FIX"},
+    }, actor="胡高见", dept="生产部")
+    ecn = api("GET", f"/api/ecns/{EXEC_ECN}")
+    for issue_id, issue in (ecn.get("issues") or {}).items():
+        if issue.get("status") != "RESOLVED":
+            api("POST", f"/api/ecns/{EXEC_ECN}/issues/{issue_id}/resolve",
+                {"resolution": "品质部现场复核首检合格，确认切换新版图稿 DWG-B"}, actor="王工", dept="品质部")
+    api("POST", f"/api/ecns/{EXEC_ECN}/effective", {"condition_value": "DEMO-WO-001"}, actor="何巧玲", dept="计划部")
+
+
 # =====================================================================
-# 2. Injected Fake Cursor + Ripple + DOM Spotlight + HUD + Subtitles
+# 2. 浏览器叠加层：假鼠标 + 水波纹 + 高亮框 + 字幕 + 需求气泡
 # =====================================================================
 INIT_SCRIPT = r"""
 (() => {
@@ -249,87 +323,84 @@ INIT_SCRIPT = r"""
       #demo-layer { position: fixed; inset: 0; pointer-events: none; z-index: 999999; font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
       #demo-cursor {
         position: fixed; left: 960px; top: 540px; width: 32px; height: 32px;
-        transform: translate(-3px, -2px);
-        filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.35));
-        transition: transform 0.08s ease;
-        z-index: 1000005;
+        transform: translate(-3px, -2px); filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.35));
+        transition: transform 0.08s ease; z-index: 1000005;
       }
       #demo-cursor.clicking { transform: translate(-3px, -2px) scale(0.84); }
       .demo-ripple {
         position: fixed; width: 18px; height: 18px; border-radius: 50%;
-        border: 3px solid #0891b2; background: rgba(8, 145, 178, 0.25);
+        border: 3px solid #2c76f9; background: rgba(44, 118, 249, 0.25);
         transform: translate(-50%, -50%) scale(0.4); opacity: 1;
-        animation: demoRipple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        z-index: 1000004;
+        animation: demoRipple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; z-index: 1000004;
       }
-      @keyframes demoRipple {
-        to { transform: translate(-50%, -50%) scale(3.8); opacity: 0; }
-      }
-      #demo-hud {
-        position: fixed; left: 250px; top: 10px;
-        display: flex; align-items: center; gap: 10px;
-        padding: 4px 16px 4px 5px; border-radius: 999px;
-        background: rgba(255, 255, 255, 0.94);
-        border: 2px solid rgba(8, 145, 178, 0.78);
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
-        backdrop-filter: blur(8px);
-        opacity: 0; transform: translateY(-6px);
-        transition: opacity 0.25s ease, transform 0.25s ease;
-        z-index: 1000002;
-      }
-      #demo-hud.show { opacity: 1; transform: translateY(0); }
-      #demo-hud .tag {
-        background: linear-gradient(135deg, #0891b2, #2563eb);
-        color: #fff; font-weight: 700; font-size: 15px;
-        padding: 4px 12px; border-radius: 999px; letter-spacing: 0.02em;
-      }
-      #demo-hud .desc { color: #0f172a; font-size: 15px; font-weight: 600; }
+      @keyframes demoRipple { to { transform: translate(-50%, -50%) scale(3.8); opacity: 0; } }
 
-      #demo-sub-wrap {
-        position: fixed; left: 0; right: 0; bottom: 26px;
-        display: flex; justify-content: center;
-        z-index: 1000003;
+      /* 底部：当前进度徽章（图一风格，无四角星）+ 字幕 */
+      #demo-cap {
+        position: fixed; left: 0; right: 0; bottom: 22px;
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+        z-index: 1000003; transition: opacity 0.2s ease;
       }
+      #demo-cap.dim { opacity: 0.1; }
+      #demo-req {
+        position: relative; display: flex; align-items: stretch; max-width: 1740px;
+        border-radius: 18px; overflow: hidden;
+        background: #ffffff; border: 2.5px solid #007AD2;
+        box-shadow: 0 8px 24px rgba(0, 122, 210, 0.22);
+        opacity: 0; transform: translateY(8px); transition: opacity 0.25s ease, transform 0.25s ease;
+      }
+      #demo-req.show { opacity: 1; transform: translateY(0); }
+      #demo-req.bump { animation: rqBump 0.65s ease; }
+      @keyframes rqBump { 0% { transform: scale(1); } 35% { transform: scale(1.035); box-shadow: 0 0 0 8px rgba(0,122,210,0.18), 0 8px 24px rgba(0,122,210,0.24); } 100% { transform: scale(1); } }
+      #demo-req .rq-left {
+        flex: none; min-width: 112px; padding: 10px 20px; background: #007AD2; color: #ffffff;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        text-align: center; line-height: 1.2; white-space: nowrap;
+      }
+      #demo-req .rq-left b { font-size: 20px; font-weight: 800; letter-spacing: 0.03em; }
+      #demo-req .rq-left span { font-size: 18px; font-weight: 800; opacity: 0.96; }
+      #demo-req .rq-body {
+        display: flex; flex-direction: column; justify-content: center; gap: 4px;
+        padding: 10px 26px 11px 22px; background: #ffffff;
+      }
+      #demo-req .rq-top { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; }
+      #demo-req .rq-sub { font-size: 16.5px; font-weight: 800; color: #007AD2; white-space: nowrap; }
+      #demo-req .rq-detail {
+        font-size: 14.5px; font-weight: 800; color: #ea580c; background: transparent;
+        border: 1.5px solid #f97316; border-radius: 999px; padding: 1px 11px; white-space: nowrap;
+      }
+      #demo-req .rq-need { font-size: 21.5px; font-weight: 800; color: #0f172a; line-height: 1.3; }
       #demo-sub {
-        max-width: 1620px; padding: 13px 34px; border-radius: 16px;
-        background: rgba(15, 23, 42, 0.88);
-        border: 2px solid rgba(56, 189, 248, 0.65);
-        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
-        color: #f8fafc; font-size: 27px; font-weight: 700; line-height: 1.38;
-        letter-spacing: 0.02em; text-align: center;
-        opacity: 0; transform: translateY(10px);
-        transition: opacity 0.22s ease, transform 0.22s ease;
+        max-width: 1640px; padding: 13px 34px; border-radius: 14px;
+        background: rgba(31, 41, 55, 0.94); border: 2px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.34);
+        color: #ffffff; font-size: 27px; font-weight: 700; line-height: 1.42; letter-spacing: 0.02em; text-align: center;
+        opacity: 0; transform: translateY(10px); transition: opacity 0.22s ease, transform 0.22s ease;
       }
       #demo-sub.show { opacity: 1; transform: translateY(0); }
-      #demo-sub .hl { color: #38bdf8; }
-      #demo-sub .hl-red { color: #fb7185; }
-      #demo-sub .hl-green { color: #4ade80; }
-      #demo-sub .hl-amber { color: #fbbf24; }
+      #demo-sub .hl-data,
+      #demo-sub .hl-core {
+        color: #fb923c; font-weight: 800;
+      }
 
       #demo-spot {
-        position: fixed; border-radius: 12px;
-        border: 3px solid #0891b2;
-        box-shadow: 0 0 0 5px rgba(8, 145, 178, 0.16), 0 10px 28px rgba(8, 145, 178, 0.18);
-        opacity: 0; transition: opacity 0.08s ease;
-        z-index: 1000001;
+        position: fixed; border-radius: 12px; border: 3px solid #2c76f9;
+        box-shadow: 0 0 0 5px rgba(44, 118, 249, 0.16), 0 10px 28px rgba(44, 118, 249, 0.18);
+        opacity: 0; transition: opacity 0.08s ease; z-index: 1000001;
       }
       #demo-spot.show { opacity: 1; transition: opacity 0.16s ease; }
-      #demo-spot-label {
-        position: absolute; left: 0; top: -36px;
-        padding: 5px 14px; border-radius: 8px;
-        background: #0891b2; color: #fff;
-        font-size: 16px; font-weight: 700; white-space: nowrap;
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
-      }
+      /* 同步标记：黑白方格二进制编码当前字幕序号，合成时解码定位配音，再用 delogo 抹掉 */
+      #demo-mark { position: fixed; left: MARK_Xpx; top: MARK_Ypx; display: flex; z-index: 1000009; }
+      #demo-mark i { width: MARK_CELLpx; height: MARK_CELLpx; background: #fff; }
     `;
     document.head.appendChild(style);
 
     const layer = document.createElement('div');
     layer.id = 'demo-layer';
     layer.innerHTML = `
-      <div id="demo-hud"><span class="tag" id="demo-hud-tag"></span><span class="desc" id="demo-hud-desc"></span></div>
-      <div id="demo-spot"><div id="demo-spot-label"></div></div>
-      <div id="demo-sub-wrap"><div id="demo-sub"></div></div>
+      <div id="demo-spot"></div>
+      <div id="demo-cap"><div id="demo-req"></div><div id="demo-sub"></div></div>
+      <div id="demo-mark">MARK_CELLS_HTML</div>
       <div id="demo-cursor">
         <svg width="32" height="32" viewBox="0 0 28 28" fill="none">
           <path d="M4 2.5L23.5 13.8L14.5 15.8L18.2 23.2L14.6 25L10.9 17.5L5.2 22.8L4 2.5Z"
@@ -338,18 +409,46 @@ INIT_SCRIPT = r"""
       </div>
     `;
     document.body.appendChild(layer);
+    if (window.__demoReqState) window.__demoSetReq(window.__demoReqState, true);
+    if (window.__demoMarkCode) window.__demoSetMark(window.__demoMarkCode);
+  };
+  window.__demoSetMark = (code) => {
+    ensureOverlay();
+    window.__demoMarkCode = code;
+    const cells = document.querySelectorAll('#demo-mark i');
+    cells.forEach((c, i) => { c.style.background = code[i] === '1' ? '#000' : '#fff'; });
   };
 
   window.addEventListener('DOMContentLoaded', ensureOverlay);
   setInterval(ensureOverlay, 300);
 
-  window.__demoPos = { x: 960, y: 540 };
   window.__demoSetCursor = (x, y) => {
     ensureOverlay();
-    window.__demoPos = { x, y };
     const el = document.getElementById('demo-cursor');
     if (el) { el.style.left = x + 'px'; el.style.top = y + 'px'; }
   };
+  // 光标和滚动动画都在页面内用 requestAnimationFrame 跑，按真实时长结束（逐帧从 Python 驱动会被往返延迟拖慢）
+  const ease = (t) => t * t * (3 - 2 * t);
+  window.__demoAnimateCursor = (x0, y0, x1, y1, dur) => new Promise((resolve) => {
+    const mx = (x0 + x1) / 2 + (y1 - y0) * 0.06, my = (y0 + y1) / 2 - (x1 - x0) * 0.04;
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / (dur * 1000)), e = ease(t);
+      window.__demoSetCursor((1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1,
+                             (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1);
+      if (t < 1) requestAnimationFrame(step); else resolve(true);
+    };
+    requestAnimationFrame(step);
+  });
+  window.__demoScrollTo = (target, dur) => new Promise((resolve) => {
+    const s = window.scrollY, t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / (dur * 1000));
+      window.scrollTo(0, s + (target - s) * ease(t));
+      if (t < 1) requestAnimationFrame(step); else resolve(true);
+    };
+    requestAnimationFrame(step);
+  });
   window.__demoClickEffect = (x, y) => {
     ensureOverlay();
     const cur = document.getElementById('demo-cursor');
@@ -361,38 +460,75 @@ INIT_SCRIPT = r"""
     document.getElementById('demo-layer').appendChild(rip);
     setTimeout(() => rip.remove(), 700);
   };
-  window.__demoSetHud = (tag, desc) => {
-    ensureOverlay();
-    const hud = document.getElementById('demo-hud');
-    if (!hud) return;
-    if (!tag) { hud.classList.remove('show'); return; }
-    document.getElementById('demo-hud-tag').textContent = tag;
-    document.getElementById('demo-hud-desc').textContent = desc;
-    hud.classList.add('show');
+  window.__demoDimCaption = (on) => {
+    const cap = document.getElementById('demo-cap');
+    if (cap) cap.classList.toggle('dim', !!on);
   };
-  window.__demoSetSub = (htmlText) => {
+  const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // r = { n, layer, subtitle, need, detail }；n = 10 表示 9 项全部完成
+  window.__demoSetReq = (r, silent) => {
     ensureOverlay();
+    const el = document.getElementById('demo-req');
+    if (!el) return;
+    if (!r) { el.classList.remove('show'); window.__demoReqState = null; return; }
+    const prev = window.__demoReqState;
+    window.__demoReqState = r;
+    const progress = r.n > 9 ? '9 / 9' : `${r.n} / 9`;
+    el.innerHTML =
+      `<div class="rq-left"><b>${esc(r.layer)}</b><span>${progress}</span></div>`
+      + `<div class="rq-body">`
+      + `<div class="rq-top"><span class="rq-sub">${esc(r.subtitle)}</span>`
+      + (r.detail ? `<span class="rq-detail">${esc(r.detail)}</span>` : '')
+      + `</div>`
+      + `<div class="rq-need">${esc(r.need)}</div>`
+      + `</div>`;
+    el.classList.add('show');
+    if (!silent && (!prev || prev.n !== r.n || prev.need !== r.need || prev.detail !== r.detail)) {
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    }
+  };
+  window.__demoSetSub = (htmlText, markCode) => {
+    ensureOverlay();
+    if (markCode) window.__demoSetMark(markCode);
     const sub = document.getElementById('demo-sub');
     if (!sub) return;
     if (!htmlText) { sub.classList.remove('show'); return; }
     sub.innerHTML = htmlText;
     sub.classList.add('show');
   };
-  window.__demoSpotlightRect = (x, y, w, h, label, color) => {
+  // 按描述找元素并合并外接矩形。spec 为数组，每项：
+  //   sel 选择器；text 文本过滤；all 取全部匹配（默认第一个）；last 取最后一个；
+  //   closest 向上找祖先；child 再向下找子元素；view 先滚到元素所在滚动容器的中间
+  window.__demoRect = (spec) => {
+    const els = [];
+    for (const s of spec) {
+      let list = [...document.querySelectorAll(s.sel)];
+      if (s.text) list = list.filter((e) => e.textContent.includes(s.text));
+      list = s.all ? list : s.last ? list.slice(-1) : list.slice(0, 1);
+      for (let e of list) {
+        if (s.closest) e = e.closest(s.closest);
+        if (e && s.child) e = e.querySelector(s.child);
+        if (e) { if (s.view) e.scrollIntoView({ block: 'center' }); els.push(e); }
+      }
+    }
+    const rs = els.map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+    if (!rs.length) return null;
+    const x1 = Math.min(...rs.map((r) => r.left)), y1 = Math.min(...rs.map((r) => r.top));
+    const x2 = Math.max(...rs.map((r) => r.right)), y2 = Math.max(...rs.map((r) => r.bottom));
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  };
+  window.__demoSpotlightRect = (x, y, w, h, color) => {
     ensureOverlay();
     const spot = document.getElementById('demo-spot');
-    const lbl = document.getElementById('demo-spot-label');
     if (!spot) return;
-    const c = color || '#0891b2';
+    const c = color || '#2c76f9';
+    const top = Math.max(8, y - 6);
     spot.style.left = Math.max(8, x - 6) + 'px';
-    spot.style.top = Math.max(8, y - 6) + 'px';
+    spot.style.top = top + 'px';
     spot.style.width = Math.min(window.innerWidth - 16, w + 12) + 'px';
-    spot.style.height = Math.min(window.innerHeight - 130, h + 12) + 'px';
+    spot.style.height = Math.max(24, Math.min(window.innerHeight - 200 - top, h + 12)) + 'px';
     spot.style.borderColor = c;
     spot.style.boxShadow = `0 0 0 5px ${c}28, 0 10px 28px ${c}30`;
-    lbl.textContent = label || '';
-    lbl.style.background = c;
-    lbl.style.display = 'none';
     spot.classList.add('show');
   };
   window.__demoClearSpot = () => {
@@ -410,362 +546,387 @@ class DemoDirector:
         self.cx = 960.0
         self.cy = 540.0
         self.prev_sub_end = 0.0
-        self.audio_timeline: list[tuple[float, Path, float, str]] = []
+        self.pending_req: dict[str, Any] | None = None
+        self.snap_idx = 0
+        self.mark = 0  # 同步标记序号：0 = 正片开始，之后每切一次字幕 +1
+        self.audio_timeline: list[tuple[float, Path, float, str, int]] = []
+        page.evaluate("(c) => window.__demoSetMark(c)", mark_code(0))
 
     def elapsed(self) -> float:
         return time.perf_counter() - self.t0
 
-    def hud(self, tag: str, desc: str) -> None:
-        self.page.evaluate("([t, d]) => window.__demoSetHud && window.__demoSetHud(t, d)", [tag, desc])
+    # ---------- 需求气泡与字幕 ----------
+    def req(self, n: int, need: str, detail: str | None = None, now: bool = False) -> None:
+        """登记下一句字幕对应的赛题要求，在字幕切换的同一刻更新进度徽章；now=True 立即更新（同一句字幕里换要求）。"""
+        layer, subtitle = CHAPTERS[n]
+        self.pending_req = {"n": n, "layer": layer, "subtitle": subtitle, "need": need, "detail": detail}
+        if now:
+            self.page.evaluate("(r) => window.__demoSetReq && window.__demoSetReq(r)", self.pending_req)
+            self.pending_req = None
+
+    def finish_reqs(self, need: str) -> None:
+        self.pending_req = {"n": 10, "layer": "已完成", "subtitle": "全部赛题要求 · 验证通过", "need": need, "detail": None}
+
+    def snap(self) -> None:
+        if DRAFT:
+            SNAP_DIR.mkdir(parents=True, exist_ok=True)
+            self.snap_idx += 1
+            self.page.screenshot(path=str(SNAP_DIR / f"{self.snap_idx:02d}.png"))
 
     def sub(self, html_text: str) -> None:
-        self.clear_spot()
-        # Ensure previous subtitle voiceover has completely finished before switching!
+        # 等上一句配音念完再切字幕，高亮框保留到这一刻
         if self.prev_sub_end > 0:
-            rem = self.prev_sub_end + 0.22 - self.elapsed()
+            rem = self.prev_sub_end + 0.1 - self.elapsed()
             if rem > 0.02:
                 self.wait(rem)
+        self.snap()
+        self.clear_spot()
+        if self.pending_req is not None:
+            self.page.evaluate("(r) => window.__demoSetReq && window.__demoSetReq(r)", self.pending_req)
+            self.pending_req = None
+        self.mark += 1
         if not html_text:
-            self.page.evaluate("(s) => window.__demoSetSub && window.__demoSetSub(s)", "")
+            self.page.evaluate("([s, c]) => window.__demoSetSub(s, c)", ["", mark_code(self.mark)])
             self.prev_sub_end = 0.0
             return
         mp3_path, dur, spoken = synthesize_tts(html_text)
         start_sec = self.elapsed()
-        self.page.evaluate("(s) => window.__demoSetSub && window.__demoSetSub(s)", html_text)
+        self.page.evaluate("([s, c]) => window.__demoSetSub(s, c)", [html_text, mark_code(self.mark)])
+        self.prev_sub_end = start_sec + max(dur, 1.5)
         if mp3_path and dur > 0:
-            self.prev_sub_end = start_sec + dur
-            self.audio_timeline.append((start_sec, mp3_path, dur, spoken))
-            print(f"    [TTS {start_sec:6.2f}s | {dur:4.2f}s] {spoken}", flush=True)
-        else:
-            self.prev_sub_end = start_sec + 1.5
+            self.audio_timeline.append((start_sec, mp3_path, dur, spoken, self.mark))
+        print(f"    [{start_sec:6.2f}s | {dur:4.2f}s] {spoken}", flush=True)
 
+    # ---------- 高亮 ----------
     def clear_spot(self) -> None:
         self.page.evaluate("() => window.__demoClearSpot && window.__demoClearSpot()")
 
-    def spotlight(self, selector: str, label: str, color: str = "#0891b2") -> None:
+    def spot(self, spec: str | list[dict[str, Any]], color: str = DATA_BLUE, scroll_offset: int | None = 130, hold: float = 0.0) -> bool:
+        """高亮 spec 描述的元素（见 INIT_SCRIPT 里的 __demoRect）。scroll_offset 不为 None 时先把它滚到视口上方该位置。"""
+        if isinstance(spec, str):
+            spec = [{"sel": spec}]
+        rect_js = f"window.__demoRect({json.dumps(spec, ensure_ascii=False)})"
+        if scroll_offset is not None:
+            target_y = self.page.evaluate(
+                f"() => {{ const r = {rect_js}; return r ? Math.max(0, window.scrollY + r.y - {scroll_offset}) : null; }}"
+            )
+            if target_y is not None and abs(target_y - self.page.evaluate("() => window.scrollY")) > 4:
+                self.smooth_scroll(int(target_y))
+                self.wait(0.1)
+        rect = self.page.evaluate(f"() => {rect_js}")
+        if not rect:
+            print(f"    [WARN] spotlight target not found: {spec}", flush=True)
+            return False
+        self.page.evaluate(
+            "([x, y, w, h, c]) => window.__demoSpotlightRect && window.__demoSpotlightRect(x, y, w, h, c)",
+            [rect["x"], rect["y"], rect["w"], rect["h"], color],
+        )
+        if hold:
+            self.wait(hold)
+        return True
+
+    # ---------- 鼠标与键盘 ----------
+    def wait(self, sec: float) -> None:
+        self.page.wait_for_timeout(int(sec * 1000))
+
+    def move_to(self, tx: float, ty: float, duration: float = 0.4) -> None:
+        self.page.evaluate("(a) => window.__demoAnimateCursor(...a)", [self.cx, self.cy, tx, ty, duration])
+        self.page.mouse.move(tx, ty)
+        self.cx, self.cy = tx, ty
+
+    def click(self, selector: str, move_sec: float = 0.4, hold_before: float = 0.1, hold_after: float = 0.35) -> bool:
+        self.clear_spot()
         loc = self.page.locator(selector).first
-        if loc.count() == 0:
-            return
+        try:  # 页面异步渲染：切角色、跳转、弹窗之后目标可能晚几百毫秒才出现
+            loc.wait_for(state="visible", timeout=4000)
+        except Exception:
+            print(f"    [WARN] click target not found: {selector}", flush=True)
+            return False
+        loc.scroll_into_view_if_needed()
+        self.page.wait_for_timeout(100)
         box = loc.bounding_box()
         if not box:
-            return
-        self.page.evaluate(
-            "([x, y, w, h, l, c]) => window.__demoSpotlightRect && window.__demoSpotlightRect(x, y, w, h, l, c)",
-            [box["x"], box["y"], box["width"], box["height"], label, color],
-        )
+            print(f"    [WARN] click target not visible: {selector}", flush=True)
+            return False
+        tx = box["x"] + box["width"] / 2.0
+        ty = box["y"] + box["height"] / 2.0
+        near_caption = ty > HEIGHT - 210  # 目标在字幕区附近时，暂时淡出字幕和气泡
+        if near_caption:
+            self.page.evaluate("() => window.__demoDimCaption(true)")
+        self.move_to(tx, ty, duration=move_sec)
+        self.wait(hold_before)
+        self.page.evaluate("([x, y]) => window.__demoClickEffect && window.__demoClickEffect(x, y)", [tx, ty])
+        self.page.mouse.click(tx, ty)
+        self.wait(hold_after)
+        if near_caption:
+            self.page.evaluate("() => window.__demoDimCaption(false)")
+        return True
 
-    def scroll_to_element(self, selector: str, top_offset: int = 110, duration: float = 0.75) -> bool:
+    def select(self, selector: str, value: str, hold_after: float = 0.6) -> None:
+        """点一下下拉框再选值（无头浏览器的原生下拉弹层录不进视频，直接设值）。"""
+        self.click(selector, hold_after=0.12)
+        self.page.select_option(selector, value)
+        self.wait(hold_after)
+
+    def type(self, selector: str, text: str, append: bool = False, replace: bool = False, delay_ms: int = 45) -> None:
+        self.click(selector, hold_after=0.12)
+        if replace:
+            self.page.keyboard.press("Control+A")
+        elif append:
+            self.page.keyboard.press("Control+End")
+        self.page.keyboard.type(text, delay=delay_ms)
+        self.wait(0.2)
+
+    def search_go(self, ecn_id: str, tab: str | None = None) -> None:
+        """顶栏搜索框输入单号回车跳转，再切到指定标签页。"""
+        self.type('#search input[name="q"]', ecn_id, delay_ms=28)
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_load_state("networkidle")
+        self.page.evaluate("window.scrollTo(0, 0)")
+        self.wait(0.5)
+        if tab:
+            self.click(f'[data-tab="{tab}"]', hold_after=0.7)
+
+    def nav(self, href: str) -> None:
+        self.click(f'#nav a[href="{href}"]', hold_after=0.8)
+        self.page.evaluate("window.scrollTo(0, 0)")
+
+    def smooth_scroll(self, target_y: int, duration: float = 0.6) -> None:
+        self.clear_spot()
+        self.page.evaluate("(a) => window.__demoScrollTo(...a)", [target_y, duration])
+
+    def scroll_to_element(self, selector: str, top_offset: int = 110, duration: float = 0.6) -> bool:
         target_y = self.page.evaluate(
             """([sel, offset]) => {
                 const el = document.querySelector(sel);
                 if (!el) return null;
-                const r = el.getBoundingClientRect();
-                return Math.max(0, window.scrollY + r.top - offset);
+                return Math.max(0, window.scrollY + el.getBoundingClientRect().top - offset);
             }""",
             [selector, top_offset],
         )
         if target_y is None:
             return False
         self.smooth_scroll(int(target_y), duration=duration)
-        self.wait(0.18)
+        self.wait(0.1)
         return True
-
-    def spotlight_by_js(self, js_rect_expr: str, label: str, color: str = "#0891b2", scroll_offset: int | None = 130) -> bool:
-        """Evaluate a JS function returning {x, y, w, h} in viewport coords, optionally scrolling it into view first."""
-        if scroll_offset is not None:
-            target_y = self.page.evaluate(
-                f"""() => {{
-                    const r = ({js_rect_expr})();
-                    if (!r) return null;
-                    return Math.max(0, window.scrollY + r.y - {scroll_offset});
-                }}"""
-            )
-            if target_y is not None:
-                self.smooth_scroll(int(target_y), duration=0.75)
-                self.wait(0.18)
-        rect = self.page.evaluate(f"() => ({js_rect_expr})()")
-        if not rect:
-            return False
-        self.page.evaluate(
-            "([x, y, w, h, l, c]) => window.__demoSpotlightRect && window.__demoSpotlightRect(x, y, w, h, l, c)",
-            [rect["x"], rect["y"], rect["w"], rect["h"], label, color],
-        )
-        return True
-
-    def spotlight_rect(self, x: int, y: int, w: int, h: int, label: str, color: str = "#0891b2") -> None:
-        self.page.evaluate(
-            "([x, y, w, h, l, c]) => window.__demoSpotlightRect && window.__demoSpotlightRect(x, y, w, h, l, c)",
-            [x, y, w, h, label, color],
-        )
-
-    def wait(self, sec: float) -> None:
-        self.page.wait_for_timeout(int(sec * 1000))
-
-    def move_to(self, tx: float, ty: float, duration: float = 0.55) -> None:
-        steps = max(12, int(duration * 45))
-        sx, sy = self.cx, self.cy
-        # Slight natural arc offset
-        mx = (sx + tx) / 2.0 + (ty - sy) * 0.06
-        my = (sy + ty) / 2.0 - (tx - sx) * 0.04
-        dt_ms = max(8, int((duration * 1000) / steps))
-        for i in range(1, steps + 1):
-            t = i / steps
-            # Cubic ease-in-out
-            e = t * t * (3.0 - 2.0 * t)
-            # Quadratic bezier
-            x = (1 - e) ** 2 * sx + 2 * (1 - e) * e * mx + e**2 * tx
-            y = (1 - e) ** 2 * sy + 2 * (1 - e) * e * my + e**2 * ty
-            self.page.mouse.move(x, y)
-            self.page.evaluate("([x, y]) => window.__demoSetCursor && window.__demoSetCursor(x, y)", [x, y])
-            self.page.wait_for_timeout(dt_ms)
-        self.cx, self.cy = tx, ty
-
-    def click_selector(self, selector: str, move_sec: float = 0.55, hold_before: float = 0.16, hold_after: float = 0.45) -> bool:
-        self.clear_spot()
-        loc = self.page.locator(selector).first
-        if loc.count() == 0:
-            return False
-        loc.scroll_into_view_if_needed()
-        self.page.wait_for_timeout(120)
-        box = loc.bounding_box()
-        if not box:
-            return False
-        tx = box["x"] + box["width"] / 2.0
-        ty = box["y"] + box["height"] / 2.0
-        self.move_to(tx, ty, duration=move_sec)
-        self.wait(hold_before)
-        self.page.evaluate("([x, y]) => window.__demoClickEffect && window.__demoClickEffect(x, y)", [tx, ty])
-        self.page.mouse.click(tx, ty)
-        self.wait(hold_after)
-        return True
-
-    def smooth_scroll(self, target_y: int, duration: float = 0.85) -> None:
-        self.clear_spot()
-        start_y = self.page.evaluate("() => window.scrollY")
-        steps = max(16, int(duration * 40))
-        dt_ms = max(10, int((duration * 1000) / steps))
-        for i in range(1, steps + 1):
-            t = i / steps
-            e = t * t * (3.0 - 2.0 * t)
-            y = start_y + (target_y - start_y) * e
-            self.page.evaluate(f"window.scrollTo(0, {y:.1f})")
-            self.page.wait_for_timeout(dt_ms)
 
     def switch_role(self, role_index: int) -> None:
-        """Click top-right role button and choose role by index in ROLES list."""
-        self.click_selector('[data-act="role"]', move_sec=0.45, hold_before=0.12, hold_after=0.35)
-        self.click_selector(f'[data-role="{role_index}"]', move_sec=0.42, hold_before=0.15, hold_after=0.55)
-
-    def type_text(self, selector: str, text: str, char_delay: float = 0.04) -> bool:
-        """Click an input/textarea with the fake cursor and visibly type text character by character."""
-        if not self.click_selector(selector, move_sec=0.45, hold_before=0.12, hold_after=0.18):
-            return False
-        self.page.keyboard.press("Control+a")
-        self.page.keyboard.press("Backspace")
-        for ch in text:
-            self.page.keyboard.type(ch)
-            self.wait(char_delay)
-        self.wait(0.3)
-        return True
+        self.click('[data-act="role"]', hold_after=0.25)
+        self.click(f'[data-role="{role_index}"]', hold_after=0.5)
 
 
 # =====================================================================
-# 3. Daytime Title & Outro Cards -> Short MP4 clips
+# 3. 剧本：9 章
 # =====================================================================
-def make_card_mp4(img_path: Path, mp4_path: Path, duration: float, sub_text: str) -> None:
-    ffmpeg_bin = shutil.which("ffmpeg")
-    assert ffmpeg_bin
-    mp3_path, tts_dur, spoken = synthesize_tts(sub_text)
-    actual_dur = round(max(duration, tts_dur + 0.75), 2)
-    print(f"  [Card TTS | {tts_dur:4.2f}s -> clip {actual_dur:4.2f}s] {spoken}", flush=True)
-
-    # Draw subtitle onto card directly for crisp consistency
-    img = Image.open(img_path).convert("RGBA")
-    draw = ImageDraw.Draw(img)
-    f_sub = font(28, bold=True)
-    tw = int(draw.textlength(sub_text, font=f_sub))
-    box_w = min(WIDTH - 120, tw + 72)
-    bx1 = (WIDTH - box_w) // 2
-    by2 = HEIGHT - 32
-    by1 = by2 - 62
-    draw.rounded_rectangle([bx1, by1, bx1 + box_w, by2], radius=16, fill=(15, 23, 42, 228), outline=(56, 189, 248, 175), width=2)
-    draw.text(((WIDTH - tw) // 2, by1 + 12), sub_text, font=f_sub, fill=(248, 250, 252, 255))
-    framed = img_path.with_name(img_path.stem + "_sub.png")
-    img.convert("RGB").save(framed)
-
-    cmd = [
-        ffmpeg_bin, "-y",
-        "-loop", "1", "-i", str(framed),
-    ]
-    if mp3_path:
-        cmd.extend(["-i", str(mp3_path)])
-    cmd.extend([
-        "-t", str(actual_dur),
-        "-vf", f"scale={WIDTH}:{HEIGHT},fps=30,fade=t=in:st=0:d=0.45,fade=t=out:st={actual_dur-0.45:.2f}:d=0.45",
-    ])
-    if mp3_path:
-        cmd.extend(["-af", "adelay=250|250,apad", "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS)])
-    cmd.extend([
-        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
-        str(mp4_path),
-    ])
-    subprocess.run(
-        cmd,
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+TODO_CARD = [{"sel": ".card-h h3", "text": "我的待办", "closest": ".card"}]
 
 
-def make_title_card(path: Path) -> None:
-    img = Image.new("RGB", (WIDTH, HEIGHT), (242, 246, 252))
-    draw = ImageDraw.Draw(img)
-    for x in range(0, WIDTH, 48):
-        draw.line([(x, 0), (x, HEIGHT)], fill=(228, 235, 246), width=1)
-    for y in range(0, HEIGHT, 48):
-        draw.line([(0, y), (WIDTH, y)], fill=(228, 235, 246), width=1)
-    overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    od.ellipse((1360, -180, 2120, 580), fill=(8, 145, 178, 24))
-    od.ellipse((-220, 560, 520, 1280), fill=(37, 99, 235, 22))
-    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([0, 0, WIDTH, 10], fill=(8, 145, 178))
-    draw.rectangle([WIDTH // 2, 0, WIDTH, 10], fill=(37, 99, 235))
-    draw.rounded_rectangle([140, 118, 920, 172], radius=27, fill=(224, 242, 254), outline=(8, 145, 178), width=2)
-    draw.text((172, 130), "溪数坊第八期 Hello Hackathon · 慈溪市甬联电子有限公司真实业务赛题", font=font(24, bold=True), fill=(14, 116, 144))
-    draw.text((140, 220), "PCIC · 生产变更智能协同系统", font=font(80, bold=True), fill=(15, 23, 42))
-    draw.text((140, 326), "Production Change Intelligent Collaboration System", font=font(30, bold=False), fill=(71, 85, 105))
-    draw.rectangle([140, 392, 520, 398], fill=(8, 145, 178))
-    draw.rounded_rectangle([140, 442, 1780, 668], radius=20, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
-    draw.rectangle([140, 442, 152, 668], fill=(37, 99, 235))
-    draw.text((190, 472), "把甬联企业理念「以客为尊 · 以人为本 · 共同发展」落成车间可验证的硬约束：", font=font(28, bold=True), fill=(30, 64, 175))
-    pillars = [
-        ("质量为本", "首张适用工单精准用对版本", (8, 145, 178)),
-        ("0 缺陷", "错版与假报废主动阻断纠偏", (225, 29, 72)),
-        ("长期客户", "返单换人也能还原历史交付版", (22, 163, 74)),
-    ]
-    for idx, (head, desc, col) in enumerate(pillars):
-        x0, y0 = 190 + idx * 525, 532
-        draw.rounded_rectangle([x0, y0, x0 + 495, y0 + 104], radius=14, fill=(248, 250, 252), outline=col, width=2)
-        draw.text((x0 + 24, y0 + 16), head, font=font(30, bold=True), fill=col)
-        draw.text((x0 + 24, y0 + 58), desc, font=font(22, bold=False), fill=(51, 65, 85))
-    cx = 140
-    for text in ("制度基线：YL-SL3-001 D/0", "数字表单：YL-RD4-001 A", "100% 真实 PDF 样单驱动", "8 条固定验收准则全绿灯"):
-        tw = int(draw.textlength(text, font=font(22, bold=True)))
-        draw.rounded_rectangle([cx, 720, cx + tw + 44, 770], radius=12, fill=(255, 255, 255), outline=(148, 163, 184), width=1)
-        draw.text((cx + 22, 731), text, font=font(22, bold=True), fill=(51, 65, 85))
-        cx += tw + 64
-    img.save(path)
+def chapter_1(d: DemoDirector, page: Page) -> None:
+    """第一层：结构化导入 → 部门专属待办 → 一票否决 → 留痕。"""
+    d.req(1, "纸质／Excel 变更单转成结构化数据；返单关联原产品与历史版本")
+    d.sub('<span class="hl-data">ERP 返单表</span>一键导入，字段自动映射，并关联原产品和历史版本。')
+    d.click('[data-act="create"]', hold_after=0.6)
+    d.click('[data-import-preset="erp-repeat"]', hold_after=0.7)
+    d.spot([{"sel": ".modal .field", "text": "关联父 ECN", "view": True},
+            {"sel": ".modal .field", "text": "原产品版本"}, {"sel": ".modal .field", "text": "新产品版本"}],
+           color=DATA_BLUE, scroll_offset=None, hold=1.3)
+    d.click(".modal-h [data-close]", hold_after=0.3)
+
+    d.req(1, "交付待办／进度视图", "按部门、岗位显示不同的待办与操作")
+    d.sub('各部门界面不同：财务只见<span class="hl-data">末位会签</span>，业务部只见本部门待办。')
+    d.switch_role(ROLE_FIN)
+    d.spot(TODO_CARD, color=DATA_BLUE, scroll_offset=None, hold=1.0)
+    d.switch_role(ROLE_SALES)
+    d.spot(TODO_CARD, color=DATA_BLUE, scroll_offset=None, hold=0.5)
+
+    d.req(1, "必须正确实现一票否决", "非销售发起：退回发起人并抄送业务部")
+    d.sub('这张工程部发起的单，业务部<span class="hl-core">一票否决</span>并写明原因。')
+    d.click(f'.todo[data-go="{VETO_ECN}"]', hold_after=0.5)
+    d.click('[data-review="业务部"]', hold_after=0.4)
+    d.click(".modal .radio-card.danger", hold_after=0.15)
+    d.type('.modal textarea[name="opinion"]', "费用应由客户承担", delay_ms=30)
+    d.click(".modal-f button[type=submit]", hold_after=0.6)
+    page.evaluate("window.scrollTo(0, 0)")
+
+    d.sub('整单<span class="hl-core">退回发起人并抄送业务部</span>，核准发布全部停止；处理人、意见、时间全部留痕。')
+    d.spot([{"sel": ".page-h"}, {"sel": "#page .card"}], color=CORE_ORANGE, scroll_offset=None, hold=2.2)
+    d.click('[data-tab="audit"]', hold_after=0.5)
+    d.req(1, "保留处理人、意见与处理时间", "审计时间轴只追加，不可删改", now=True)
+    d.spot("#tab-body .card", color=DATA_BLUE, scroll_offset=110)
 
 
-def make_outro_card(path: Path) -> None:
-    img = Image.new("RGB", (WIDTH, HEIGHT), (242, 246, 252))
-    draw = ImageDraw.Draw(img)
-    for x in range(0, WIDTH, 48):
-        draw.line([(x, 0), (x, HEIGHT)], fill=(228, 235, 246), width=1)
-    for y in range(0, HEIGHT, 48):
-        draw.line([(0, y), (WIDTH, y)], fill=(228, 235, 246), width=1)
-    draw.rectangle([0, 0, WIDTH, 10], fill=(22, 163, 74))
-    draw.rectangle([WIDTH // 2, 0, WIDTH, 10], fill=(8, 145, 178))
-    title = "PCIC · 生产变更智能协同系统"
-    draw.text(((WIDTH - draw.textlength(title, font=font(76, bold=True))) / 2, 220), title, font=font(76, bold=True), fill=(15, 23, 42))
-    sub = "懂制度（YL-SL3-001） · 懂样单（380外尺寸 vs 370制造尺寸） · 更懂甬联车间现场"
-    draw.text(((WIDTH - draw.textlength(sub, font=font(32, bold=True))) / 2, 330), sub, font=font(32, bold=True), fill=(8, 145, 178))
-    cards = [
-        ("第一层 · 流程基线", "7 阶段状态机 · 一票否决\n财务末位会签 · 三个 100% 门禁"),
-        ("第二层 · 可解释 AI", "尺寸防呆 · 新旧料动态供求\n手打“通过” · 禁用一键采纳 · OPA 403"),
-        ("第三层 · 追溯配置", "原单三栏留存 · 返单版本树\n一键脱敏 · 手打提问 NLQ"),
-        ("延伸闭环 · +10 分", "BOM 传导 · 工单齐套率\n罗森泰/高登产线重排与回退"),
-    ]
-    for i, (h, b) in enumerate(cards):
-        x0, y0 = 130 + i * 425, 440
-        draw.rounded_rectangle([x0, y0, x0 + 395, y0 + 210], radius=16, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
-        draw.rectangle([x0, y0, x0 + 395, y0 + 8], fill=(8, 145, 178) if i % 2 == 0 else (37, 99, 235))
-        draw.text((x0 + 24, y0 + 34), h, font=font(26, bold=True), fill=(15, 23, 42))
-        draw.multiline_text((x0 + 24, y0 + 86), b, font=font(21), fill=(71, 85, 105), spacing=10)
-    thanks = "质量为本 · 0 缺陷 · 长期客户 —— 感谢各位评委审阅"
-    draw.text(((WIDTH - draw.textlength(thanks, font=font(34, bold=True))) / 2, 720), thanks, font=font(34, bold=True), fill=(22, 163, 74))
-    img.save(path)
+def chapter_2(d: DemoDirector, page: Page) -> None:
+    """第二层：缺漏校验 → 动态路由 → 四维风险 → 人工复核 → AI 越权 403。"""
+    d.req(2, "校验变更前后差异与填写缺漏", "外尺寸 380 与制造尺寸 370 防误读")
+    d.sub('AI 查缺漏：表头空白从附件补全，提醒外尺寸 <span class="hl-data">380</span> 与制造尺寸 <span class="hl-data">370</span> 不能混。')
+    d.search_go(CARTON, tab="ai")
+    d.click('[data-gen="validation"]', hold_after=0.8)
+    d.spot([{"sel": '[data-gen="validation"]', "closest": ".ai-panel", "child": ".tbl.compact"}], color=DATA_BLUE, scroll_offset=200, hold=1.0)
+    d.spot([{"sel": ".warn-item", "text": "CARTON_DIMENSION_ATTRIBUTES", "all": True},
+            {"sel": ".warn-item", "text": "UNRECONCILED_STOCK", "all": True}], color=CORE_ORANGE, scroll_offset=220)
+
+    d.req(2, "识别变更类型；按简单／复杂变更推荐流转部门与顺序")
+    d.sub('识别变更类型和复杂度，按制度推荐<span class="hl-data">会签部门与顺序</span>。')
+    d.scroll_to_element('[data-gen="routing"]', top_offset=170)
+    d.click('[data-gen="routing"]', hold_after=0.8)
+    d.spot([{"sel": '[data-gen="routing"]', "closest": ".ai-panel", "child": ".ai-body"}], color=DATA_BLUE, scroll_offset=150)
+
+    d.req(2, "提示交期、成本、质量与齐套风险；存量处置明确责任人")
+    d.sub('量化风险：涨价 <span class="hl-data">13.59%</span>、潜在呆滞 <span class="hl-data">5916 元</span>；存量给出处置方式和责任人。')
+    d.scroll_to_element('[data-gen="copilot"]', top_offset=170)
+    d.click('[data-gen="copilot"]', hold_after=0.8)
+    d.spot([{"sel": '[data-gen="copilot"]', "closest": ".ai-panel", "child": ".grid.g4"}], color=CORE_ORANGE, scroll_offset=170)
+
+    d.req(2, "关键判断可解释，支持人工修改与复核", "复核须亲手写“通过”，杜绝一键盲采")
+    d.sub('每条判断都有依据；人工复核须<span class="hl-core">亲手写下“通过”</span>才能提交。')
+    d.scroll_to_element('[data-decide="validation:MODIFY"]', top_offset=560)
+    d.click('[data-decide="validation:MODIFY"]', hold_after=0.5)
+    d.type('.modal textarea[name="opinion"]', "已核对", delay_ms=30)
+    d.click(".modal-f button[type=submit]", hold_after=0.3)
+    d.spot(".modal-err", color=CORE_ORANGE, scroll_offset=None, hold=0.8)
+    d.type('.modal textarea[name="opinion"]', "，复核通过", append=True, delay_ms=30)
+    d.click(".modal-f button[type=submit]", hold_after=0.7)
+    d.spot([{"sel": '[data-gen="validation"]', "closest": ".ai-panel", "child": ".decision-bar"},
+            {"sel": '[data-gen="validation"]', "closest": ".ai-panel", "child": ".review-log"}],
+           color=DATA_BLUE, scroll_offset=320)
+
+    d.req(2, "AI 只作参考，业务意见仍由相应部门填写", "AI 身份调用审批接口，服务端拒绝")
+    d.sub('<span class="hl-core">AI 不能替人签字</span>：以 AI 身份审批，服务端直接返回 <span class="hl-data">403</span>。')
+    d.nav("#/acceptance")
+    d.click('[data-act="probe"]', hold_after=0.5)
+    d.spot([{"sel": "#toasts > *", "last": True}], color=CORE_ORANGE, scroll_offset=None)
 
 
-def ensure_title_outro_cards() -> tuple[Path, Path]:
-    intro_png = TMP_DIR / "intro_day.png"
-    outro_png = TMP_DIR / "outro_day.png"
-    make_title_card(intro_png)
-    make_outro_card(outro_png)
+def chapter_3(d: DemoDirector, page: Page) -> None:
+    """第三层：版本追溯 → 报表 → 脱敏 → 规则配置 / WMS → 自然语言问答。"""
+    d.req(3, "按客户／料号／时间查询历次变更与版本变化")
+    d.sub('按客户、料号查历次变更：<span class="hl-data">KT0469</span> 每版改了什么一目了然。')
+    d.nav("#/trace")
+    d.select('#trace-filter select[name="product_code"]', "KT0469", hold_after=0.1)
+    d.click("#trace-filter button.btn-primary", hold_after=0.8)
+    d.spot(".vtree", color=DATA_BLUE, scroll_offset=240)
 
-    intro_mp4 = TMP_DIR / "intro.mp4"
-    outro_mp4 = TMP_DIR / "outro.mp4"
-    make_card_mp4(
-        intro_png,
-        intro_mp4,
-        3.6,
-        "纸质变更单跑遍八个部门只是开始，签后忘换图、假报废才是甬联最头疼的现场问题。",
-    )
-    make_card_mp4(
-        outro_png,
-        outro_mp4,
-        3.6,
-        "PCIC 生产变更智能协同系统，懂制度、懂样单、更懂甬联车间，感谢各位评委。",
-    )
-    return intro_mp4, outro_mp4
+    d.req(3, "生成客户变更频次、产品版本迭代等报表")
+    d.sub('报表统计<span class="hl-data">客户变更频次</span>和<span class="hl-data">产品版本迭代</span>。')
+    d.nav("#/reports")
+    d.spot([{"sel": ".card-h h3", "text": "客户变更频次排行", "closest": ".card"},
+            {"sel": ".card-h h3", "text": "产品版本数", "closest": ".card"}], color=DATA_BLUE, scroll_offset=None)
+
+    d.req(3, "对外单据与数据自动脱敏", "员工姓名一律显示为“小X”")
+    d.sub('<span class="hl-core">一键对外脱敏</span>：客户名、料号、单价自动打码。')
+    d.click("#desens", hold_after=0.8)
+    d.spot([{"sel": ".desens-banner"}, {"sel": ".card-h h3", "text": "客户变更频次排行", "closest": ".card"}],
+           color=CORE_ORANGE, scroll_offset=None, hold=1.6)
+    d.click("#desens", hold_after=0.3)
+
+    d.req(3, "按工厂、变更类型配置节点、填写内容、审批顺序与通知对象；对接 WMS 自动取数")
+    d.sub('审批节点、必填项、通知对象按工厂和变更类型配置；库存从 <span class="hl-data">WMS</span> 自动取数。')
+    d.nav("#/config")
+    d.select('[data-act="factory"]', "IDN-JKT", hold_after=0.6)
+    d.spot([{"sel": ".card-h h3", "text": "动态审批路由配置", "closest": ".card"}], color=DATA_BLUE, scroll_offset=None, hold=1.0)
+    d.click('[data-act="sync"]', hold_after=0.7)
+    d.spot([{"sel": '[data-act="sync"]', "closest": ".card"}], color=DATA_BLUE, scroll_offset=None)
+
+    d.req(3, "支持自然语言交互（如“这个料号近半年改过几次、改了什么”）")
+    d.sub('也能直接问：<span class="hl-data">KT0469</span> 近半年改过几次、改了什么。')
+    d.nav("#/nlq")
+    d.click("[data-q]", hold_after=1.8)
+    d.spot([{"sel": "#log > *", "last": True}], color=DATA_BLUE, scroll_offset=None)
 
 
-# =====================================================================
-# 4. Live Interactive Browser Recording Script
-# =====================================================================
-def record_live_demo() -> Path:
+def chapter_4(d: DemoDirector, page: Page) -> None:
+    """规则 1：退回后修改重提，Diff 决定重审范围；上游改价让财务意见失效。"""
+    d.req(4, "退回后能否修改重提；全部重审还是仅受影响部门重审")
+    d.sub('退回后可修改重提：只改费用承担，就<span class="hl-core">只重审业务和财务</span>，其余意见保留。')
+    d.search_go(VETO_ECN, tab="rules")
+    d.select('#resub select[name="cost_bearer"]', "客户承担", hold_after=0.2)
+    d.click('[data-act="r1-preview"]', hold_after=0.7)
+    d.spot("#r1-result", color=CORE_ORANGE, scroll_offset=320)
+
+    carton_price_change()
+    d.req(4, "原已通过的意见保留还是失效", "上游改价 → 财务已签意见自动失效")
+    d.sub('采购一改报价，<span class="hl-core">财务已签意见自动失效</span>，必须重算。')
+    d.search_go(CARTON, tab="review")
+    d.spot([{"sel": "table.tbl tbody tr", "text": "财务部"}, {"sel": ".review-log"}], color=CORE_ORANGE, scroll_offset=340)
+
+
+def chapter_5(d: DemoDirector, page: Page) -> None:
+    """规则 2：SLA 催办与逐级升级；不在岗代办；分段计时。"""
+    d.req(5, "审批与反馈的处理时限、提醒频率、超时升级对象")
+    d.sub('审批时限 <span class="hl-data">24 小时</span>：到 <span class="hl-data">75%</span> 催办，超时升级主管，超两倍<span class="hl-core">升级到变更总负责人</span>。')
+    d.search_go(FIN_ECN, tab="rules")
+    d.scroll_to_element("#sla-form", top_offset=560)
+    # 输入框 step=0.5、起点 28.8（24h×1.2），52.8 合法且超过 2 倍时限 → 升级到变更总负责人
+    d.type('#sla-form input[name="hours"]', "52.8", replace=True, delay_ms=60)
+    d.click("#sla-form button.btn-warn", hold_after=0.8)
+    d.spot([{"sel": ".section-title", "text": "催办 / 升级事件", "closest": ".col", "child": ".table-wrap"}],
+           color=CORE_ORANGE, scroll_offset=360)
+
+    d.req(5, "人员不在岗时的代办或转交方式", "审批、旧料消耗、现场执行分段计时")
+    d.sub('不在岗可<span class="hl-core">授权代办</span>；旧料获准消耗期<span class="hl-data">单独计时</span>，不算员工逾期。')
+    d.spot([{"sel": ".tbl.compact", "text": "原处理人 → 代办人"}], color=DATA_BLUE, scroll_offset=360, hold=1.6)
+    d.spot([{"sel": ".card-h h3", "text": "规则 2", "closest": ".card", "child": ".card-b"}], color=DATA_BLUE, scroll_offset=None)
+
+
+def chapter_6(d: DemoDirector, page: Page) -> None:
+    """规则 3：三个 100% 结案门禁 → 整改后结案 → 电子签章归档单。"""
+    d.req(6, "执行部门反馈完成、存量处置结束、问题处理完毕才能关闭", "首单错用旧图、报废差额都会被拦")
+    d.sub('全员已签收，<span class="hl-core">结案却被拦下</span>：首张工单用了旧图，报废批 <span class="hl-data">10 只</span>只过账 <span class="hl-data">6 只</span>。')
+    d.switch_role(ROLE_QC)
+    d.search_go(EXEC_ECN, tab="exec")
+    d.spot(".gates", color=CORE_ORANGE, scroll_offset=200, hold=0.6)
+    d.click('[data-act="close-exec"]', hold_after=0.8)
+    d.spot(".gates", color=CORE_ORANGE, scroll_offset=200)
+
+    fix_execution_demo()
+    d.req(6, "关闭操作人与审核权限", "只有品质部或变更总负责人能结案")
+    d.sub('补齐凭证、整改复检后<span class="hl-core">门禁全绿</span>，品质部才能结案。')
+    d.click('[data-act="reload"]', hold_after=0.8)
+    d.spot(".gates", color=DATA_BLUE, scroll_offset=200, hold=0.7)
+    d.click('[data-act="close-exec"]', hold_after=0.9)
+
+    d.req(6, "关闭操作人与审核权限", "结案生成 YL-RD4-001 电子签章归档单")
+    d.sub('并生成 <span class="hl-data">YL-RD4-001</span> <span class="hl-core">电子签章归档单</span>。')
+    d.click('[data-act="print-form"]', hold_after=0.8)
+    d.spot("#yl-printable-sheet", color=CORE_ORANGE, scroll_offset=None, hold=1.0)
+    d.click(".modal-h [data-close]", hold_after=0.3)
+
+
+def chapter_7_8_9(d: DemoDirector, page: Page) -> None:
+    """延伸：BOM 上下游 → 齐套校验 → 排产重排与确认 / 回退。"""
+    d.req(7, "向上追溯供应商、采购在途；向下识别半成品、成品与客户交付批次")
+    d.sub('从纸箱料号出发，向上追到<span class="hl-data">供应商和在途采购</span>，向下追到<span class="hl-data">成品和客户批次</span>。')
+    d.switch_role(ROLE_PLAN)
+    d.nav("#/supply")
+    d.spot(".graph-wrap", color=DATA_BLUE, scroll_offset=230, hold=1.4)
+    d.spot([{"sel": ".graph-wrap"}, {"sel": ".grid.g3.mt12"}], color=DATA_BLUE, scroll_offset=None)
+
+    d.req(8, "核对库存、在制、在途与工单需求，算齐套率与缺料项，给出预警及替代／挪用建议")
+    d.sub('重算受影响工单<span class="hl-data">齐套率</span>，列出缺料，给出催交、替代或挪用建议。')
+    d.spot([{"sel": "#sandbox .grid.g4"}], color=DATA_BLUE, scroll_offset=180)
+
+    d.req(9, "变更触发工单调整与交期重算，给出重排前后对比")
+    d.sub('模拟重排，对比<span class="hl-data">延期订单、产线负荷和换线成本</span>。')
+    d.click('[data-sb="simulate"]', hold_after=1.0)
+    d.spot([{"sel": "#sandbox .grid.g4", "text": "延期订单数"}], color=DATA_BLUE, scroll_offset=160, hold=1.2)
+    d.spot(".gantt", color=DATA_BLUE, scroll_offset=160)
+
+    d.req(9, "保留人工确认与回退", "变更 → 齐套 → 重排 闭环打通")
+    d.sub('计划部<span class="hl-core">确认才生效，可一键回退</span>；变更、齐套、重排形成<span class="hl-core">闭环</span>。')
+    d.click('[data-sb="CONFIRM"]', hold_after=0.8)
+    d.spot([{"sel": '[data-sb="simulate"]', "closest": "div"}, {"sel": "#sandbox .grid.g4", "text": "延期订单数"}],
+           color=CORE_ORANGE, scroll_offset=200)
+
+
+def record_live_demo() -> tuple[Path, list[tuple[float, Path, float, str, int]], float, float]:
+    """录屏。返回 (webm, 配音时间轴, 正片时长, 片首加载时长)；配音时间轴按挂钟以正片开始为 0，并带同步标记序号。"""
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     for f in RAW_DIR.glob("*.webm"):
         f.unlink()
-
-    # Pre-seed the two extra demo ECNs needed for Finance-Locked & Non-Sales Veto scenes (with 小X actors)
-    api_call(
-        "POST",
-        "/api/ecns",
-        {
-            "ecn_id": "DEMO-FINANCE-SERIAL",
-            "customer_name": "深圳山泽基业科技有限公司",
-            "product_code": "YL-CAT6-SZ380",
-            "customer_part_no": "SAMZHE-BOX-380",
-            "change_trigger": "客户要求",
-            "change_types": ["包装", "物料"],
-            "before_change": "旧版五层瓦楞纸箱 4.93元/只",
-            "after_change": "高硬度环保纸箱 5.60元/只，单价上调",
-            "changed_material_codes": ["BOX-SZ-380"],
-            "price_handling": "维持原价",
-            "cost_bearer": "客户不承担",
-        },
-        actor="小洪",
-        dept="业务部",
-    )
-    api_call("POST", "/api/ecns/DEMO-FINANCE-SERIAL/submit", actor="小洪", dept="业务部")
-    for dept_n, act_n in [("工程部", "小陈"), ("业务部", "小洪"), ("计划部", "小何"), ("生产部", "小胡"), ("品质部", "小王")]:
-        api_call("POST", f"/api/ecns/DEMO-FINANCE-SERIAL/reviews/{dept_n}", {"approved": True, "opinion": "同意"}, actor=act_n, dept=dept_n)
-
-    api_call(
-        "POST",
-        "/api/ecns",
-        {
-            "ecn_id": "DEMO-ENG-VETO-R1",
-            "customer_name": "三拓科技",
-            "product_code": "KT0469",
-            "customer_part_no": "KT0469-ST",
-            "change_trigger": "试产异常",
-            "change_types": ["包装", "标贴"],
-            "before_change": "旧版合格证贴标位置",
-            "after_change": "优化合格证覆膜贴标工艺，防止运输磨损",
-            "price_handling": "维持原价",
-            "cost_bearer": "客户不承担",
-        },
-        actor="小陈",
-        dept="工程部",
-    )
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/submit", actor="小陈", dept="工程部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/工程部", {"approved": True, "opinion": "工艺可行"}, actor="小陈", dept="工程部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/生产部", {"approved": True, "opinion": "工模满足"}, actor="小胡", dept="生产部")
-    api_call("POST", "/api/ecns/DEMO-ENG-VETO-R1/reviews/业务部", {"approved": False, "opinion": "费用承担需改为客户承担后再议"}, actor="小洪", dept="业务部")
+    if DRAFT:
+        for f in SNAP_DIR.glob("*.png"):
+            f.unlink()
+    seed_demo_state()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -774,327 +935,204 @@ def record_live_demo() -> Path:
             record_video_dir=str(RAW_DIR),
             record_video_size={"width": WIDTH, "height": HEIGHT},
         )
-        context.add_init_script(INIT_SCRIPT)
+        context.add_init_script(overlay_script())
         page = context.new_page()
-        t0 = time.perf_counter()
-        d = DemoDirector(page, t0)
-
-        # Boot straight into Daytime Light Mode as 业务部·小洪 on Dashboard (Scene 1-1)
+        t_video = time.perf_counter()  # 录屏从建页开始；加载阶段在合成时裁掉
         page.goto(f"{BASE_URL}/#/", wait_until="networkidle")
-        page.evaluate("localStorage.setItem('pcic.role', JSON.stringify({ dept: '业务部', actor: '小洪' }));")
+        page.evaluate("localStorage.setItem('pcic.role', JSON.stringify({ dept: '业务部', actor: '洪佳萍' }));")
         page.reload(wait_until="networkidle")
+        d = DemoDirector(page, time.perf_counter())
+        lead_in = d.t0 - t_video
         d.wait(0.6)
 
-        # ==============================================================
-        # 第一幕（3×3 之第 1 组）：建单、原单三栏留存与清醒 AI 复核
-        # ==============================================================
-        print("  [ACT 1 · 1-1] 业务部·小洪专属工作台 + ERP/Excel 导入 + 原单三栏对照 + 脱敏", flush=True)
-        d.hud("第一幕 1-1 · 建单与原单留存", "业务部·小洪专属视图 · ERP一键导入 · 原单 vs AI vs 人工三栏对照")
-        d.sub('登录 <span class="hl">业务部 · 小洪</span>，工作台与权限视图按部门动态隔离。点击新建，一键导入 ERP 返单表。')
-        d.click_selector('[data-act="create"]', move_sec=0.45, hold_before=0.12, hold_after=0.6)
-        d.click_selector('[data-import-preset="erp-repeat-xlsx"]', move_sec=0.45, hold_before=0.12, hold_after=0.9)
-        d.sub('18 项字段秒填，返单校验兼容老品首次无父单与派生型号；点击关闭，核查真实样单的原单留存。')
-        d.click_selector('.modal-h [data-close]', move_sec=0.4, hold_before=0.1, hold_after=0.4)
+        for idx, chapter in enumerate([chapter_1, chapter_2, chapter_3, chapter_4, chapter_5, chapter_6, chapter_7_8_9], 1):
+            print(f"  [Chapter {chapter.__name__}]", flush=True)
+            chapter(d, page)
 
-        d.click_selector('a[href="#/ecn/REAL-ECN-20261007-02"]', move_sec=0.45, hold_before=0.1, hold_after=0.7)
-        d.spotlight_by_js(
-            """() => {
-                const card = [...document.querySelectorAll('.card')].find(c => c.textContent.includes('原单原始数据留存'));
-                if (!card) return null;
-                const r = card.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 480) };
-            }""",
-            "原单快照 (source_evidence) vs AI 参考 vs 人工生效值三栏隔离",
-            "#0891b2",
-            scroll_offset=120,
-        )
-        d.sub('系统三栏分存 <span class="hl">原单快照、AI 提取参考与人工生效值</span>；点击顶栏脱敏，敏感信息自动掩码。')
-        d.wait(1.0)
-        d.clear_spot()
-        d.click_selector("#desens", move_sec=0.35, hold_before=0.1, hold_after=0.6)
-        d.click_selector("#desens", move_sec=0.3, hold_before=0.08, hold_after=0.3)
-
-        print("  [ACT 1 · 1-2] 山泽纸箱 380/370 防呆 + 新旧料供求动态顺序 + 合格证库存三态", flush=True)
-        d.hud("第一幕 1-2 · 样单防呆与动态供求", "380外尺寸 ≠ 370制造尺寸 · 新旧料供求比对动态调整切换顺序")
-        d.click_selector('[data-tab="ai"]', move_sec=0.35, hold_before=0.08, hold_after=0.4)
-        d.click_selector('[data-gen="validation"]', move_sec=0.35, hold_before=0.1, hold_after=0.6)
-        d.sub('AI 精准区分 <span class="hl-amber">第1页外尺寸 380mm ≠ 第4页制造尺寸 370mm</span>，并比对新旧料供求动态排序，锁定首张适用工单。')
-        d.spotlight_by_js(
-            """() => {
-                const items = [...document.querySelectorAll('.warn-item')].filter(el =>
-                    el.textContent.includes('CARTON_DIMENSION_ATTRIBUTES') || el.textContent.includes('UNRECONCILED_STOCK')
-                );
-                if (!items.length) return null;
-                const rects = items.map(el => el.getBoundingClientRect());
-                const x1 = Math.min(...rects.map(r => r.left));
-                const y1 = Math.min(...rects.map(r => r.top));
-                const x2 = Math.max(...rects.map(r => r.right));
-                const y2 = Math.max(...rects.map(r => r.bottom));
-                return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-            }""",
-            "外尺寸 380 vs 制造尺寸 370 防呆 + 95未清点20线边核查",
-            "#0891b2",
-            scroll_offset=180,
-        )
-        d.wait(1.0)
-        d.spotlight_by_js(
-            """() => {
-                const el = [...document.querySelectorAll('.callout')].find(c => c.textContent.includes('推荐策略'));
-                if (!el) return null;
-                const r = el.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: r.height };
-            }""",
-            "新旧料供求分析：不足时自动先采新料再停旧料，并绑定首张适用工单",
-            "#2563eb",
-            scroll_offset=200,
-        )
-        d.wait(1.0)
-        d.clear_spot()
-
-        print("  [ACT 1 · 1-3] 禁用一键采纳 + 真人打字敲入“通过”完成清醒复核 + 四维 Copilot", flush=True)
-        d.hud("第一幕 1-3 · 责任在人（禁一键采纳）", "取消无脑一键采纳 · 须由员工在清醒状态下手工打字输入“通过”")
-        d.scroll_to_element('[data-decide="validation:MODIFY"]', top_offset=460, duration=0.45)
-        d.sub('界面 <span class="hl-red">已取消一键采纳</span>！小洪打开核对弹窗，必须手工键盘打出 <span class="hl-green">“通过”</span> 字样，确保清醒决策、责任在人。')
-        d.click_selector('[data-decide="validation:MODIFY"]', move_sec=0.35, hold_before=0.1, hold_after=0.45)
-        d.type_text('.modal textarea[name="opinion"]', "已核对原单刀模图与料号，复核通过", char_delay=0.032)
-        d.click_selector('.modal button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-
-        d.scroll_to_element('[data-gen="copilot"]', top_offset=220, duration=0.45)
-        d.click_selector('[data-gen="copilot"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-        d.sub('四维风险量化纸箱涨价 <span class="hl-red">+13.59%</span>、呆滞 <span class="hl-amber">¥5,916</span>，并匹配甬联现有 <span class="hl-green">破裂强度试验机</span>。')
-        d.spotlight_by_js(
-            """() => {
-                const btn = document.querySelector('[data-gen="copilot"]');
-                const panel = btn ? btn.closest('.ai-panel') : null;
-                const grid = panel ? panel.querySelector('.grid.g4') : null;
-                if (!grid) return null;
-                const r = grid.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: r.height };
-            }""",
-            "四维风险量化：交期 · 成本 · 破裂强度试验机 · 齐套",
-            "#7c3aed",
-            scroll_offset=160,
-        )
-        d.wait(1.0)
-        d.clear_spot()
-
-        # ==============================================================
-        # 第二幕（3×3 之第 2 组）：部门差异化权限界面与开放规则 1、2
-        # ==============================================================
-        print("  [ACT 2 · 2-1] 切换小任/小孙展示部门专属界面 + 财务末位会签锁", flush=True)
-        d.hud("第二幕 2-1 · 部门权限差异界面", "不同部门登录看到不同待办、专属按钮与专属表单 · 财务末位锁")
-        d.sub('切换角色到 <span class="hl">采购部 · 小任</span>，仅采购行亮起操作按钮；再切到 <span class="hl">财务部 · 小孙</span>，界面与权限随即隔离变化。')
-        page.goto(f"{BASE_URL}/#/ecn/DEMO-FINANCE-SERIAL/review", wait_until="networkidle")
-        page.evaluate("window.scrollTo(0, 0)")
-        d.switch_role(3)  # 采购部·小任
-        d.wait(0.8)
-        d.switch_role(6)  # 财务部·小孙
-        d.sub('前序 6 个必审还有 1 个未签完：财务部被后端锁定 <span class="hl-amber">前序 5/6 已完成</span>，无法提前同步会签。')
-        d.spotlight_by_js(
-            """() => {
-                const row = [...document.querySelectorAll('table.tbl tbody tr')].find(tr => tr.textContent.includes('财务部'));
-                if (!row) return null;
-                const r = row.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: r.height };
-            }""",
-            "财务末位核算节点锁：前序未全部通过前不可点同意",
-            "#ea580c",
-            scroll_offset=340,
-        )
-        d.wait(1.0)
-        d.clear_spot()
-
-        print("  [ACT 2 · 2-2] 采购改价触发财务 EXPIRED + 工程小陈否决退回与商务局部重审", flush=True)
-        d.hud("第二幕 2-2 · 改价失效与局部重审", "采购重报价 → 财务 EXPIRED 重算 · 非销售否决退回抄送 · 局部定向重审")
-        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/submit", actor="小洪", dept="业务部")
-        api_call("POST", "/api/ecns/REAL-ECN-20261007-02/reviews/财务部", {"approved": True, "opinion": "按5.60元核算通过", "details": {"cost_satisfied": True}}, actor="小孙", dept="财务部")
-        api_call(
-            "POST",
-            "/api/ecns/REAL-ECN-20261007-02/reviews/采购部",
-            {"approved": True, "opinion": "三松包装二次议价更新为 5.75 元/只", "details": {"material_status": "材料重新报价", "original_price": 4.93, "current_price": 5.75}},
-            actor="小任",
-            dept="采购部",
-        )
-        page.goto(f"{BASE_URL}/#/ecn/REAL-ECN-20261007-02/review", wait_until="networkidle")
-        page.evaluate("window.scrollTo(0, 0)")
-        d.wait(0.45)
-        d.sub('一旦采购小任改价为 <span class="hl-red">¥5.75</span>，财务已签意见自动变 <span class="hl-amber">EXPIRED</span> 强制重算！')
-        d.spotlight_by_js(
-            """() => {
-                const row = [...document.querySelectorAll('table.tbl tbody tr')].find(tr => tr.textContent.includes('财务部'));
-                if (!row) return null;
-                const r = row.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: r.height };
-            }""",
-            "上游改价自动触发财务 EXPIRED 失效并留痕",
-            "#ea580c",
-            scroll_offset=340,
-        )
-        d.wait(1.0)
-        d.clear_spot()
-
-        page.goto(f"{BASE_URL}/#/ecn/DEMO-ENG-VETO-R1/rules", wait_until="networkidle")
-        page.evaluate("window.scrollTo(0, 0)")
-        d.wait(0.45)
-        d.sub('工程小陈发起涉客单被否决后，退回小陈并抄送业务；仅改商务条款触发 <span class="hl-amber">局部定向重审 (TARGETED)</span>。')
-        d.click_selector('#resub select[name="cost_bearer"]', move_sec=0.35, hold_before=0.08, hold_after=0.1)
-        page.select_option('#resub select[name="cost_bearer"]', "客户承担")
-        d.click_selector('[data-act="r1-preview"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
-        d.spotlight("#r1-result", "仅重置业务与财务部，保留工程与生产已过意见", "#d97706")
-        d.wait(1.0)
-        d.clear_spot()
-
-        print("  [ACT 2 · 2-3] 三种业务时钟 + SLA 升级到对应的变更总负责人", flush=True)
-        d.hud("第二幕 2-3 · 三段时钟与精准升级", "旧料自然消耗期不计逾期 · SLA 超时精准上升到变更总负责人")
-        page.goto(f"{BASE_URL}/#/ecn/DEMO-FINANCE-SERIAL/rules", wait_until="networkidle")
-        page.evaluate("window.scrollTo(0, 0)")
-        d.wait(0.45)
-        d.scroll_to_element('#sla-form', top_offset=420, duration=0.45)
-        d.type_text('#sla-form input[name="hours"]', "50", char_delay=0.04)
-        d.click_selector('#sla-form button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-        d.sub('系统严格区分审批、旧料消耗与执行时钟；超时二倍后，精准升级至 <span class="hl">对应的变更总负责人</span>，而非盲目推给副总。')
-        d.spotlight_by_js(
-            """() => {
-                const sec = [...document.querySelectorAll('section.card')].find(s => s.textContent.includes('规则 2'));
-                if (!sec) return null;
-                const r = sec.getBoundingClientRect();
-                return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 440) };
-            }""",
-            "三段时钟分离 + 升级到变更总负责人（对应业务线负责人）",
-            "#0891b2",
-            scroll_offset=120,
-        )
-        d.wait(1.1)
-        d.clear_spot()
-
-        # ==============================================================
-        # 第三幕（3×3 之第 3 组）：三个 100% 门禁、+10 分排产沙盘与打字提问 NLQ
-        # ==============================================================
-        print("  [ACT 3 · 3-1] 品质部小王专属结案门禁：红灯拦截 → 凭证核平 → 绿灯归档 + 红章单", flush=True)
-        d.hud("第三幕 3-1 · 三个 100% 结案门禁", "错用旧图 DWG-A 与报废差 4 只硬阻断 → 补齐凭证绿灯归档")
-        page.goto(f"{BASE_URL}/#/ecn/DEMO-ECN-CARTON-EXECUTION/exec", wait_until="networkidle")
-        page.evaluate("window.scrollTo(0, 0)")
-        d.switch_role(5)  # 品质部·小王
-        d.sub('切到 <span class="hl">品质部 · 小王</span> 专属界面，点击尝试结案——首单错用 <span class="hl-red">DWG-A</span> 且批废 10 只差 4 只，瞬间红灯阻断！')
-        d.click_selector('[data-act="close-exec"]', move_sec=0.35, hold_before=0.1, hold_after=0.6)
-        d.spotlight(".gates", "铁证阻断：错用 DWG-A + 批废 10 只仅过账 6 只差 4 只", "#e11d48")
-        d.wait(1.0)
-        d.clear_spot()
-
-        # Rectify via API: Warehouse 小苏 finishes remaining 4, Production 小胡 switches to DWG-B, Quality 小王 resolves
-        api_call(
-            "PUT",
-            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/dispositions/material_warehouse.stock_qty",
-            {"status": "DISPOSED_COMPLETED", "completed_qty": 10, "voucher_no": "DEMO-SCRAP-010"},
-            actor="小苏",
-            dept="仓库",
-        )
-        api_call(
-            "POST",
-            "/api/ecns/DEMO-ECN-CARTON-EXECUTION/signoffs/生产",
-            {
-                "execution_feedback": "已纠正换版，首张工单按新版图稿 DWG-B 生产",
-                "execution_evidence": {"work_order": "DEMO-WO-001", "actual_version": "DWG-B", "voucher_no": "FIRST-ARTICLE-001"},
-            },
-            actor="小胡",
-            dept="生产部",
-        )
-        _, demo_data = api_call("GET", "/api/ecns/DEMO-ECN-CARTON-EXECUTION")
-        for issue_id, issue in (demo_data.get("issues") or {}).items():
-            if issue.get("status") != "RESOLVED":
-                api_call(
-                    "POST",
-                    f"/api/ecns/DEMO-ECN-CARTON-EXECUTION/issues/{issue_id}/resolve",
-                    {"resolution": "品质部小王现场复核首检 FIRST-ARTICLE-001 合格，确认切换 DWG-B"},
-                    actor="小王",
-                    dept="品质部",
-                )
-        api_call("POST", "/api/ecns/DEMO-ECN-CARTON-EXECUTION/effective", {"condition_value": "DEMO-WO-001"}, actor="小何", dept="计划部")
-
-        d.click_selector('[data-act="reload"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
-        d.sub('补齐 4 只过账凭证与 <span class="hl-green">DWG-B</span> 首检后三门禁全绿！点击结案，弹出 <span class="hl">标准电子签章单</span>。')
-        d.click_selector('[data-act="close-exec"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-        d.click_selector('[data-act="print-form"]', move_sec=0.35, hold_before=0.08, hold_after=0.7)
-        d.spotlight("#yl-printable-sheet", "《YL-RD4-001 A》受控电子签章归档单 · 彻底取代纸质跑签", "#16a34a")
-        d.wait(1.0)
-        d.clear_spot()
-        d.click_selector('.modal-h [data-close]', move_sec=0.35, hold_before=0.08, hold_after=0.3)
-
-        print("  [ACT 3 · 3-2] 计划部小何专属 +10 分延伸闭环：BOM 传导 → 齐套 → 罗森泰产线重排", flush=True)
-        d.hud("第三幕 3-2 · +10 分延伸闭环", "计划部·小何专属沙盘：BOM 双向传导 → 工单齐套 → 罗森泰/高登重排与回退")
-        d.switch_role(2)  # 计划部·小何
-        d.click_selector('a[href="#/supply"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-        d.sub('切到 <span class="hl">计划部 · 小何</span>，沿山泽纸箱 BOM 向上查三松包装 PO、向下穿到交付批次并重算齐套率。')
-        d.spotlight(".graph-wrap", "三松包装 → BOX-SZ-380 → 成品 YL-CAT6-SZ380 → 客户交付批次", "#2563eb")
-        d.wait(1.0)
-        d.clear_spot()
-        d.smooth_scroll(620, duration=0.45)
-        d.click_selector('[data-sb="simulate"]', move_sec=0.35, hold_before=0.08, hold_after=0.6)
-        d.smooth_scroll(940, duration=0.45)
-        d.sub('联动 <span class="hl">进口罗森泰串联机、高登成缆机</span> 重算延期单与换线成本，计划部可一键确认或回退。')
-        d.spotlight(".gantt", "甬联真实产线甘特图（虚线=重排前，实色=重排后）", "#2563eb")
-        d.wait(1.1)
-        d.clear_spot()
-
-        print("  [ACT 3 · 3-3] 真人键盘打字提问 NLQ 自然语言助手 + 八条验收准则 OPA 403 实测", flush=True)
-        d.hud("第三幕 3-3 · 打字提问 NLQ & OPA 403", "手打自然语言查版本历史 · 现场实测 AI 结案 HTTP 403 拦截")
-        d.click_selector('a[href="#/nlq"]', move_sec=0.35, hold_before=0.08, hold_after=0.45)
-        d.sub('进入自然语言问答，直接键盘输入：<span class="hl">查一下KT0469近半年改过几次、改了什么</span>，秒级出答案与引用单据！')
-        d.type_text('#ask input[name="q"]', "查一下KT0469近半年改过几次、改了什么", char_delay=0.03)
-        d.click_selector('#ask button[type="submit"]', move_sec=0.35, hold_before=0.08, hold_after=1.0)
-
-        d.click_selector('a[href="#/acceptance"]', move_sec=0.35, hold_before=0.08, hold_after=0.5)
-        d.sub('最后实测 <span class="hl-red">【验证 AI 结案拦截】</span>：服务端返回 <span class="hl-green">HTTP 403</span> 并写入安全审计，八条准则全绿灯！')
-        d.click_selector('[data-act="probe"]', move_sec=0.35, hold_before=0.08, hold_after=0.9)
-        d.smooth_scroll(620, duration=0.45)
-        d.wait(1.0)
-        d.clear_spot()
+        d.finish_reqs("九项赛题要求逐项演示完毕")
         d.sub("")
-        d.hud("", "")
-        d.wait(0.35)
+        d.wait(0.6)
+        d.snap()
 
         video_path = Path(page.video.path())
         total_elapsed = d.elapsed()
         context.close()
         browser.close()
-        return video_path, d.audio_timeline, total_elapsed
+        return video_path, d.audio_timeline, total_elapsed, lead_in
 
 
+# =====================================================================
+# 4. 片头 / 片尾卡片
+# =====================================================================
+def draw_grid_background(color_a: tuple[int, int, int], color_b: tuple[int, int, int]) -> Image.Image:
+    img = Image.new("RGB", (WIDTH, HEIGHT), (242, 246, 252))
+    draw = ImageDraw.Draw(img)
+    for x in range(0, WIDTH, 48):
+        draw.line([(x, 0), (x, HEIGHT)], fill=(228, 235, 246), width=1)
+    for y in range(0, HEIGHT, 48):
+        draw.line([(0, y), (WIDTH, y)], fill=(228, 235, 246), width=1)
+    draw.rectangle([0, 0, WIDTH, 10], fill=color_a)
+    draw.rectangle([WIDTH // 2, 0, WIDTH, 10], fill=color_b)
+    return img
+
+
+def hex_rgb(color: str) -> tuple[int, int, int]:
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))  # type: ignore[return-value]
+
+
+def draw_nine_items(draw: ImageDraw.ImageDraw, top: int, checked: bool) -> None:
+    """三列：三层必做 / 开放规则 / 延伸方向，每列 3 项（统一主蓝 / 数据蓝 / 核心橙）。"""
+    columns = [
+        ("三层必做", PRIMARY, [1, 2, 3]),
+        ("开放设计规则 · 必做", DATA_BLUE, [4, 5, 6]),
+        ("延伸方向 · 加分项", CORE_ORANGE, [7, 8, 9]),
+    ]
+    col_w, gap, left = 520, 40, (WIDTH - (520 * 3 + 40 * 2)) // 2
+    for ci, (head, hex_c, items) in enumerate(columns):
+        color = hex_rgb(hex_c)
+        x0 = left + ci * (col_w + gap)
+        draw.rounded_rectangle([x0, top, x0 + col_w, top + 360], radius=18, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
+        draw.rectangle([x0, top, x0 + col_w, top + 8], fill=color)
+        draw.text((x0 + 28, top + 26), head, font=font(26, bold=True), fill=color)
+        for ri, n in enumerate(items):
+            y = top + 92 + ri * 86
+            draw.ellipse([x0 + 28, y, x0 + 80, y + 52], fill=hex_rgb(CORE_ORANGE) if checked else color)
+            if checked:  # 雅黑没有 ✓ 字形，用线段画勾
+                draw.line([(x0 + 41, y + 27), (x0 + 51, y + 37), (x0 + 68, y + 17)], fill=(255, 255, 255), width=6, joint="curve")
+            else:
+                f = font(28, bold=True)
+                tw = draw.textlength(str(n), font=f)
+                draw.text((x0 + 54 - tw / 2, y + 7), str(n), font=f, fill=(255, 255, 255))
+            name = CHAPTERS[n][1].split(" · ", 1)[0]
+            draw.text((x0 + 100, y + 8), f"{n}. {name}", font=font(27, bold=True), fill=(15, 23, 42))
+
+
+def make_title_card(path: Path) -> None:
+    img = draw_grid_background(hex_rgb(PRIMARY), hex_rgb(DATA_BLUE))
+    draw = ImageDraw.Draw(img)
+    draw.text((120, 120), "PCIC · 生产变更智能协同系统", font=font(76, bold=True), fill=(15, 23, 42))
+    draw.text((124, 222), "溪数坊第八期 Hello Hackathon · 慈溪市甬联电子有限公司真实业务赛题", font=font(28), fill=(71, 85, 105))
+    draw.rounded_rectangle([120, 300, 760, 360], radius=30, fill=(224, 242, 254), outline=hex_rgb(PRIMARY), width=2)
+    draw.text((150, 312), "按赛题 9 项要求逐项演示", font=font(30, bold=True), fill=hex_rgb(PRIMARY))
+    draw_nine_items(draw, 420, checked=False)
+    img.save(path)
+
+
+def make_outro_card(path: Path) -> None:
+    img = draw_grid_background(hex_rgb(PRIMARY), hex_rgb(CORE_ORANGE))
+    draw = ImageDraw.Draw(img)
+    title = "9 项要求全部可运行演示"
+    f = font(72, bold=True)
+    draw.text(((WIDTH - draw.textlength(title, font=f)) / 2, 150), title, font=f, fill=(15, 23, 42))
+    sub = "PCIC · 生产变更智能协同系统 —— 感谢各位评委"
+    f2 = font(32, bold=True)
+    draw.text(((WIDTH - draw.textlength(sub, font=f2)) / 2, 260), sub, font=f2, fill=hex_rgb(PRIMARY))
+    draw_nine_items(draw, 380, checked=True)
+    img.save(path)
+
+
+def make_card_mp4(img_path: Path, mp4_path: Path, duration: float, sub_text: str) -> None:
+    mp3_path, tts_dur, spoken = synthesize_tts(sub_text)
+    actual_dur = round(max(duration, tts_dur + 0.75), 2)
+    print(f"  [Card TTS | {tts_dur:4.2f}s -> clip {actual_dur:4.2f}s] {spoken}", flush=True)
+
+    img = Image.open(img_path).convert("RGBA")
+    draw = ImageDraw.Draw(img)
+    f_sub = font(28, bold=True)
+    tw = int(draw.textlength(sub_text, font=f_sub))
+    box_w = min(WIDTH - 120, tw + 72)
+    bx1 = (WIDTH - box_w) // 2
+    by2 = HEIGHT - 32
+    by1 = by2 - 62
+    draw.rounded_rectangle([bx1, by1, bx1 + box_w, by2], radius=14, fill=(*hex_rgb(SUB_BG), 240), outline=(255, 255, 255, 50), width=2)
+    draw.text(((WIDTH - tw) // 2, by1 + 12), sub_text, font=f_sub, fill=(255, 255, 255, 255))
+    framed = img_path.with_name(img_path.stem + "_sub.png")
+    img.convert("RGB").save(framed)
+
+    cmd = [ffmpeg(), "-y", "-loop", "1", "-i", str(framed)]
+    if mp3_path:
+        cmd.extend(["-i", str(mp3_path)])
+    cmd.extend(["-t", str(actual_dur), "-vf", f"scale={WIDTH}:{HEIGHT},fps=30,fade=t=in:st=0:d=0.45,fade=t=out:st={actual_dur-0.45:.2f}:d=0.45"])
+    if mp3_path:
+        cmd.extend(["-af", "adelay=250|250,apad", "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS)])
+    cmd.extend(["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(mp4_path)])
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def ensure_title_outro_cards() -> tuple[Path, Path]:
+    intro_png, outro_png = TMP_DIR / "intro_day.png", TMP_DIR / "outro_day.png"
+    make_title_card(intro_png)
+    make_outro_card(outro_png)
+    intro_mp4, outro_mp4 = TMP_DIR / "intro.mp4", TMP_DIR / "outro.mp4"
+    make_card_mp4(intro_png, intro_mp4, 3.5, INTRO_LINE)
+    make_card_mp4(outro_png, outro_mp4, 3.5, OUTRO_LINE)
+    return intro_mp4, outro_mp4
+
+
+# =====================================================================
+# 5. 配音预热、混音与封装
+# =====================================================================
 def prewarm_all_tts() -> None:
-    """Pre-generate and cache all subtitle TTS audio clips before launching Playwright so recording has zero network wait."""
-    src = Path(__file__).read_text(encoding="utf-8")
-    subs = re.findall(r"d\.sub\('([^']+)'\)", src)
-    print(f"  [TTS Prewarm] Caching {len(subs)} subtitle voiceover segments ({TTS_VOICE}, rate={TTS_RATE})...", flush=True)
+    """录屏前先把全部字幕的配音合成好并缓存，录屏时不再等网络。"""
+    subs = re.findall(r"d\.sub\('([^']+)'\)", Path(__file__).read_text(encoding="utf-8"))
+    print(f"  [TTS Prewarm] {len(subs)} subtitle clips ({TTS_VOICE}, rate={TTS_RATE})", flush=True)
+    total = 0.0
     for idx, s in enumerate(subs, 1):
         _, dur, spoken = synthesize_tts(s)
+        total += dur
         print(f"    [{idx:02d}/{len(subs):02d}] ({dur:4.2f}s) {spoken}", flush=True)
+    print(f"  [TTS Prewarm] narration total {total:.1f}s", flush=True)
 
 
-def build_live_wav(audio_timeline: list[tuple[float, Path, float, str]], total_duration_sec: float, wav_path: Path) -> None:
-    ffmpeg_bin = shutil.which("ffmpeg")
-    assert ffmpeg_bin
-    frame_bytes = CHANNELS * SAMPLE_WIDTH  # 4 bytes per stereo 16-bit frame
-    max_end = max([start + dur for start, _, dur, _ in audio_timeline], default=0.0)
+def sync_to_video(live_webm: Path, audio_timeline: list[tuple[float, Path, float, str, int]], lead_in: float
+                  ) -> tuple[float, list[tuple[float, Path, float]]]:
+    """逐帧解码同步标记，得到正片在 webm 里的起点，以及每句配音在正片里的起始时刻。
+    解码失败的句子退回挂钟时间（并告警）。"""
+    # 每帧把标记条缩成 MARK_BITS×1 的灰度像素（每格一个均值），再按黑白阈值解码
+    raw = subprocess.check_output([
+        ffmpeg(), "-v", "error", "-i", str(live_webm),
+        "-vf", f"fps={MARK_FPS},crop={MARK_W}:{MARK_H - 4}:{MARK_X}:{MARK_Y + 2},scale={MARK_BITS}:1:flags=area",
+        "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ])
+    marks = [decode_mark(raw[i:i + MARK_BITS]) for i in range(0, len(raw) - MARK_BITS + 1, MARK_BITS)]
+    first: dict[int, float] = {}
+    last = -1
+    for f in range(len(marks) - 2):  # 连续三帧一致、且序号递增才算出现，过滤偶发误解码
+        k = marks[f]
+        if k is not None and k > last and k == marks[f + 1] == marks[f + 2]:
+            first[k] = f / MARK_FPS
+            last = k
+    start = first.get(0)
+    if start is None:
+        print(f"  [WARN] 未检测到同步标记，按挂钟对齐（片首裁 {lead_in:.2f}s）", flush=True)
+        return lead_in, [(t, mp3, dur) for t, mp3, dur, _, _ in audio_timeline]
+    synced, drift = [], []
+    for wall, mp3, dur, spoken, mark in audio_timeline:
+        if mark in first:
+            t = first[mark] - start
+            drift.append(t - wall)
+        else:
+            t = wall
+            print(f"  [WARN] 同步标记 {mark} 未检出，按挂钟放置：{spoken}", flush=True)
+        synced.append((t, mp3, dur))
+    if drift:
+        print(f"[Sync] 正片起点 {start:.2f}s；录屏相对挂钟偏差 {min(drift):+.2f}s ~ {max(drift):+.2f}s，已按画面对齐", flush=True)
+    return start, synced
+
+
+def build_live_wav(audio_timeline: list[tuple[float, Path, float]], total_duration_sec: float, wav_path: Path) -> None:
+    frame_bytes = CHANNELS * SAMPLE_WIDTH
+    max_end = max([start + dur for start, _, dur in audio_timeline], default=0.0)
     total_sec = max(total_duration_sec + 1.0, max_end + 1.0)
-    total_frames = int(math.ceil(total_sec * SAMPLE_RATE))
-    master_pcm = bytearray(total_frames * frame_bytes)
-
-    for start_sec, mp3_path, dur, _ in audio_timeline:
+    master_pcm = bytearray(int(math.ceil(total_sec * SAMPLE_RATE)) * frame_bytes)
+    for start_sec, mp3_path, _ in audio_timeline:
         raw_pcm = subprocess.check_output(
-            [
-                ffmpeg_bin, "-v", "error",
-                "-i", str(mp3_path),
-                "-f", "s16le", "-acodec", "pcm_s16le",
-                "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
-                "-",
-            ]
+            [ffmpeg(), "-v", "error", "-i", str(mp3_path), "-f", "s16le", "-acodec", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-"]
         )
-        offset_frame = max(0, int(start_sec * SAMPLE_RATE))
-        byte_start = offset_frame * frame_bytes
+        byte_start = max(0, int(start_sec * SAMPLE_RATE)) * frame_bytes
         byte_end = min(len(master_pcm), byte_start + len(raw_pcm))
         if byte_end > byte_start:
             master_pcm[byte_start:byte_end] = raw_pcm[: byte_end - byte_start]
-
     with wave.open(str(wav_path), "wb") as wf:
         wf.setnchannels(CHANNELS)
         wf.setsampwidth(SAMPLE_WIDTH)
@@ -1103,110 +1141,78 @@ def build_live_wav(audio_timeline: list[tuple[float, Path, float, str]], total_d
 
 
 def mux_final_video(
-    intro_mp4: Path,
-    live_webm: Path,
-    outro_mp4: Path,
-    audio_timeline: list[tuple[float, Path, float, str]],
-    total_elapsed: float,
+    intro_mp4: Path, live_webm: Path, outro_mp4: Path,
+    audio_timeline: list[tuple[float, Path, float, str, int]], total_elapsed: float, lead_in: float,
 ) -> None:
-    ffmpeg_bin = shutil.which("ffmpeg")
-    ffprobe_bin = shutil.which("ffprobe")
-    assert ffmpeg_bin and ffprobe_bin
-
-    webm_dur_str = subprocess.check_output(
-        [
-            ffprobe_bin, "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            str(live_webm),
-        ],
-        text=True,
-    ).strip()
-    webm_dur = float(webm_dur_str) if webm_dur_str and webm_dur_str != "N/A" else total_elapsed
-
+    start, synced = sync_to_video(live_webm, audio_timeline, lead_in)
     live_wav = TMP_DIR / "live_audio.wav"
-    print(f"[Audio] Mixing {len(audio_timeline)} voiceover clips onto master timeline ({webm_dur:.2f}s)...", flush=True)
-    build_live_wav(audio_timeline, webm_dur, live_wav)
+    print(f"[Audio] Mixing {len(synced)} voiceover clips ({total_elapsed:.2f}s)...", flush=True)
+    build_live_wav(synced, total_elapsed, live_wav)
 
     live_mp4 = TMP_DIR / "live_clean.mp4"
-    print(f"[Encode] Converting live browser capture ({live_webm.name}) + WAV voiceover to 1080p H.264 + AAC...", flush=True)
+    print("[Encode] Live capture + voiceover -> 1080p H.264 + AAC...", flush=True)
+    # 抹掉同步标记；四周多留几像素，盖住编码时溢出的颜色（下边界不能碰到画面最后一行）
+    delogo = f"delogo=x={MARK_X - 1}:y={MARK_Y - 3}:w={MARK_W + 3}:h={min(MARK_H + 5, HEIGHT - MARK_Y + 2)}"
     subprocess.run(
-        [
-            ffmpeg_bin, "-y",
-            "-i", str(live_webm),
-            "-i", str(live_wav),
-            "-vf", f"scale={WIDTH}:{HEIGHT},fps=30,fade=t=in:st=0:d=0.35",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
-            "-shortest",
-            str(live_mp4),
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        [ffmpeg(), "-y", "-ss", f"{start:.3f}", "-i", str(live_webm), "-i", str(live_wav),
+         "-vf", f"{delogo},scale={WIDTH}:{HEIGHT},fps=30,fade=t=in:st=0:d=0.35",
+         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-shortest", str(live_mp4)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-
     concat_list = TMP_DIR / "concat.txt"
-    concat_list.write_text(
-        f"file '{intro_mp4.as_posix()}'\n"
-        f"file '{live_mp4.as_posix()}'\n"
-        f"file '{outro_mp4.as_posix()}'\n",
-        encoding="utf-8",
-    )
-    print(f"[Concat] Merging Intro + Live Demo + Outro (with full voiceover) -> {OUTPUT_MP4.name}...", flush=True)
+    concat_list.write_text(f"file '{intro_mp4.as_posix()}'\nfile '{live_mp4.as_posix()}'\nfile '{outro_mp4.as_posix()}'\n", encoding="utf-8")
+    print(f"[Concat] Intro + Live + Outro -> {OUTPUT_MP4.name}...", flush=True)
     subprocess.run(
-        [
-            ffmpeg_bin, "-y",
-            "-f", "concat", "-safe", "0", "-i", str(concat_list),
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
-            "-movflags", "+faststart",
-            str(OUTPUT_MP4),
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        [ffmpeg(), "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS), "-movflags", "+faststart", str(OUTPUT_MP4)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    print(f"[Done] Voiced Live Cursor Demo Video saved to: {OUTPUT_MP4} ({OUTPUT_MP4.stat().st_size / (1024 * 1024):.2f} MB)", flush=True)
+    print(f"[Done] {OUTPUT_MP4} ({OUTPUT_MP4.stat().st_size / (1024 * 1024):.2f} MB)", flush=True)
 
 
 def parse_args() -> None:
-    """命令行参数：覆盖工作目录、输出文件和本地后端端口。"""
-    global TMP_DIR, RAW_DIR, TTS_DIR, DB_PATH, OUTPUT_MP4, PORT, BASE_URL
-    ap = argparse.ArgumentParser(description="PCIC 演示视频：真浏览器实时录屏 + 字幕 + 配音，合成 1080p MP4")
-    ap.add_argument("--out", type=Path, default=None, help="输出 MP4（默认 <work-dir>/PCIC_演示视频_实操版.mp4）")
+    """命令行参数：工作目录、输出文件、后端端口、草稿模式。"""
+    global TMP_DIR, RAW_DIR, TTS_DIR, SNAP_DIR, DB_PATH, OUTPUT_MP4, PORT, BASE_URL, DRAFT
+    ap = argparse.ArgumentParser(description="PCIC 演示视频：按赛题 9 项要求真浏览器实时录屏 + 需求气泡 + 字幕 + 配音，合成 1080p MP4")
+    ap.add_argument("--out", type=Path, default=None, help="输出 MP4（默认 tools/demo-video/PCIC_演示视频_实操版.mp4）")
     ap.add_argument("--work-dir", type=Path, default=TMP_DIR, help="中间文件与 TTS 缓存目录（默认 tmp/demo-video）")
-    ap.add_argument("--port", type=int, default=PORT, help=f"临时本地后端端口（默认 {PORT}）")
+    ap.add_argument("--port", type=int, default=0, help="临时本地后端端口（默认 0 = 自动选空闲端口；指定的端口被占用时也会自动换）")
+    ap.add_argument("--draft", action="store_true", help="草稿：不配音、不合成成片，每句字幕切换前截图到 <work-dir>/snaps/")
     args = ap.parse_args()
     TMP_DIR = args.work_dir.resolve()
     RAW_DIR = TMP_DIR / "raw"
     TTS_DIR = TMP_DIR / "tts_cache"
+    SNAP_DIR = TMP_DIR / "snaps"
     DB_PATH = TMP_DIR / "demo_live.sqlite3"
-    OUTPUT_MP4 = (args.out or TMP_DIR / OUTPUT_MP4.name).resolve()
+    OUTPUT_MP4 = (args.out or OUTPUT_MP4).resolve()
     OUTPUT_MP4.parent.mkdir(parents=True, exist_ok=True)
     PORT = args.port
     BASE_URL = f"http://127.0.0.1:{PORT}"
+    DRAFT = args.draft
 
 
 def main() -> None:
     parse_args()
     TMP_DIR.mkdir(parents=True, exist_ok=True)
-    print("[1/5] Generating Daytime Title & Outro clips (with TTS voiceover)...", flush=True)
-    intro_mp4, outro_mp4 = ensure_title_outro_cards()
-
-    print("[2/5] Pre-warming all subtitle TTS voiceovers...", flush=True)
-    prewarm_all_tts()
-
+    if not DRAFT:
+        print("[1/5] Title & outro cards...", flush=True)
+        intro_mp4, outro_mp4 = ensure_title_outro_cards()
+        print("[2/5] Pre-warming subtitle voiceovers...", flush=True)
+        prewarm_all_tts()
     print("[3/5] Starting local PCIC backend...", flush=True)
-    server, _ = start_backend()
+    server = start_backend()
     try:
-        print("[4/5] Recording Live Interactive Browser Demo (audio-synced pacing)...", flush=True)
-        live_webm, audio_timeline, total_elapsed = record_live_demo()
+        print("[4/5] Recording live browser demo...", flush=True)
+        live_webm, audio_timeline, total_elapsed, lead_in = record_live_demo()
     finally:
         server.should_exit = True
-
-    print("[5/5] Encoding final 1080p MP4 with synchronized voiceover...", flush=True)
-    mux_final_video(intro_mp4, live_webm, outro_mp4, audio_timeline, total_elapsed)
+    if DRAFT:
+        print(f"[Draft] live {total_elapsed:.1f}s · video {live_webm} · snapshots {SNAP_DIR}", flush=True)
+        return
+    print("[5/5] Encoding final 1080p MP4...", flush=True)
+    mux_final_video(intro_mp4, live_webm, outro_mp4, audio_timeline, total_elapsed, lead_in)
 
 
 if __name__ == "__main__":
